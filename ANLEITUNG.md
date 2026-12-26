@@ -1,0 +1,80 @@
+# Zazaki-Karten: Anleitung
+
+Persönliche Satzkarten mit Wiederholungsplan, als Web-App für das iPhone. Kein Konto, kein Server, keine Tracker, keine Abhängigkeiten. Die App enthält **keine Zazaki-Sätze**, nur drei markierte Platzhalter, die du ersetzt.
+
+## Auf das iPhone bringen
+
+Damit die App offline läuft, muss sie einmal über eine **https-Adresse** geladen werden. Aus der Dateien-App heraus funktioniert sie nicht. Hosten musst du nur den Inhalt des Ordners `docs`. Deine Karten werden dabei nie hochgeladen.
+
+### GitHub Pages
+
+1. Auf github.com in diesem Repository „Settings“, dann „Pages“ öffnen.
+2. Unter „Source“ „Deploy from a branch“ wählen, Branch `main`, Ordner `/docs`, speichern.
+3. Nach ein bis zwei Minuten steht dort die Adresse.
+
+Bei kostenlosen GitHub-Konten muss das Repository dafür öffentlich sein; sichtbar ist nur der App-Code, nie deine Karten.
+
+Jeder andere Anbieter für statische Dateien geht ebenso, z. B. Cloudflare Pages, Netlify oder Vercel. Ein Build-Befehl ist nicht nötig, das Ausgabeverzeichnis ist `docs`.
+
+### Installieren
+
+1. Adresse in **Safari** öffnen, „Teilen“, dann „Zum Home-Bildschirm“.
+2. App **vom Home-Bildschirm** starten und erst dort Karten anlegen. Safari und die installierte App speichern getrennt.
+3. Bleib bei dieser Adresse. Bei einem Umzug: vorher sichern, danach importieren.
+
+## Lokal am Computer starten
+
+```bash
+python3 -m http.server 8080 --directory docs
+```
+
+Dann http://localhost:8080 öffnen. Ein iPhone im selben WLAN kann die App über die IP-Adresse des Computers zwar ansehen, aber ohne https nicht offline nutzen. Lege dort keine echten Karten an.
+
+## Karten
+
+| Feld | Pflicht zum Lernen | Hinweis |
+|---|---|---|
+| Deutscher Satz | ja | Vorderseite |
+| Zazaki-Satz | ja | genau wie in der Quelle, z. B. für Ost-Dêrsim |
+| Quelle | ja | Titel, Autor, Seite oder Webseite |
+| Nutzungsrecht | ja | rechtmäßig im Besitz oder frei lizenziert |
+| Audio | nein | Datei **oder** Link, auf Wunsch nur ein Ausschnitt |
+| Grammatikhinweis | nein | erscheint auf der Rückseite |
+
+Unvollständige Karten werden gespeichert, aber nicht abgefragt.
+
+- **Audiodatei:** wird auf dem iPhone gespeichert, läuft offline und steckt in der JSON-Sicherung. MP3, M4A und WAV sind die sichere Wahl, höchstens 50 MB. Dieselbe Datei wird für mehrere Karten nur einmal gespeichert.
+- **Audio-Link:** nur https und nur mit Internet. Direkte Audio-Adressen (etwa `.mp3`) spielt die App ab, andere Seiten öffnest du im Browser. Die App lädt vom Link nichts herunter und liest keine Seiten aus. Der Anbieter sieht die Anfrage erst, wenn du tippst.
+
+## So plant die App
+
+| Stufe | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| Tage bis zur Wiederholung | gleich | 1 | 3 | 7 | 14 | 30 | 60 | 120 | 240 |
+
+- **Nochmal** (Again): Stufe 0. **Schwer** (Hard): Stufe bleibt, mindestens 1. **Gut** (Good): +1. **Leicht** (Easy): +2.
+- **Neue Karten:** höchstens 2 pro Tag an 5 frei wählbaren Tagen pro Woche (Mo bis So), einstellbar unter „Mehr“.
+- **8-Minuten-Morgenblock:** erst fällige, dann neue Karten. Bleibt Zeit, hörst du bekannte Sätze und sprichst sie nach, ohne dass sich Termine ändern. Läuft die Zeit ab, bleibt der Rest einfach liegen.
+- **Abrufquote:** gewusste Wiederholungen der letzten 30 Tage. Der erste Lerntag einer Karte zählt nicht.
+- **Serie:** bis zu 2 Pausentage am Stück unterbrechen sie nicht. Ausblendbar.
+
+## Sichern und übertragen
+
+- **JSON** ist die vollständige Sicherung: Karten, Audiodateien, Verlauf, Einstellungen. Am besten alle ein bis zwei Wochen in „Dateien“ ablegen; die App erinnert nach 14 Tagen.
+- **CSV** enthält nur Texte und Links. Zum Import genügen `deutsch` und `zazaki`; weitere Spalten: `quelle`, `nutzungsrecht` (`besitz` oder `frei`), `grammatik`, `audio_link`, `audio_start`, `audio_ende`, `pausiert`. Mit der Spalte `id` aus dem Export werden bestehende Karten aktualisiert, ihr Lernstand bleibt.
+
+Wer die App vom Home-Bildschirm löscht, löscht auch die Karten darin.
+
+## Für Änderungen am Code
+
+`core.js` Planung und Statistik, `io.js` Import/Export, `db.js` Speicher, `audio.js` Wiedergabe, `app.js` Oberfläche, `sw.js` Offline-Betrieb. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst behalten installierte Geräte die alte Fassung.
+
+```bash
+npm test
+```
+
+```bash
+npm run test:browser
+```
+
+Der zweite Test braucht zusätzlich Playwright.

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Technische Sperre: keine fremden Skripte, Bilder oder Datenabrufe. Einzige Ausnahme: selbst eingefügte Audio-Links. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src blob: https:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Zazaki-Karten</title>
+<meta name="description" content="Persönliche Satzkarten mit Wiederholungsplan">
+<meta name="theme-color" content="#eef3f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101917" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Zazaki">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="main" tabindex="-1"></main>
+<nav id="tabs" aria-label="Hauptbereiche">
+  <a href="#/heute"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4"/><path d="M12 4v2M4.5 7.5 6 9M19.5 7.5 18 9M3 20h18"/></svg>Heute</a>
+  <a href="#/karten"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="15" height="12" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v10"/></svg>Karten</a>
+  <a href="#/mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Mehr</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<noscript>Diese App braucht JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
