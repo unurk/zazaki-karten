@@ -6,13 +6,13 @@ const RATINGS = ['again', 'hard', 'good', 'easy'];
 const ID = /^[\w-]{1,64}$/;
 
 // ---------- CSV ----------
-export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'aussprache', 'quelle', 'nutzungsrecht', 'grammatik',
+export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'aussprache', 'quelle', 'nutzungsrecht', 'grammatik', 'hoer_link',
   'audio_link', 'audio_start', 'audio_ende', 'pausiert', 'audio_datei', 'stufe', 'faellig'];
 
 export function toCsv(cards) {
   const q = (v) => (/[;"\n\r]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const rows = cards.filter((c) => !c.placeholder).map((c) => [
-    c.id, c.front, c.back, c.pron, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar,
+    c.id, c.front, c.back, c.pron, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar, c.hear,
     c.audioUrl, formatTime(c.audioStart), formatTime(c.audioEnd), c.paused ? 'ja' : '',
     c.audioName, String(c.stage), c.due]);
   // BOM + Semikolon: öffnet sich in Numbers und deutschem Excel korrekt.
@@ -79,6 +79,12 @@ export function planCsv(text, cards) {
       if (Number.isNaN(start) || Number.isNaN(end) || !validCut(start, end)) plan.skipped.push(`Zeile ${line}: Audio-Ausschnitt ungültig, Satz ohne diese Zeiten übernommen`);
       else Object.assign(f, { audioStart: start, audioEnd: end });
     }
+    const hear = get('hoer_link');
+    if (hear !== undefined) {
+      const url = hear && safeUrl(hear);
+      if (url === null) plan.skipped.push(`Zeile ${line}: Hör-Link ignoriert (nur https erlaubt), Satz übernommen`);
+      else f.hear = url;
+    }
     const link = get('audio_link');
     if (link) {
       const url = safeUrl(link);
@@ -88,7 +94,7 @@ export function planCsv(text, cards) {
     const id = get('id');
     const old = id && byId.get(id);
     if (old) {
-      if (Object.keys(f).every((k) => old[k] === f[k] || (k === 'pron' && !old.pron && !f.pron))) plan.same++;
+      if (Object.keys(f).every((k) => old[k] === f[k] || (!old[k] && f[k] === ''))) plan.same++;
       else plan.update.push({ ...old, ...f, placeholder: false, updatedAt: base });
       return;
     }
@@ -140,6 +146,7 @@ function sanitizeCard(raw, audioIds) {
   const c = newCard({
     id: raw.id, front: str(raw.front), back: str(raw.back), source: str(raw.source), grammar: str(raw.grammar),
     ...(typeof raw.pron === 'string' ? { pron: str(raw.pron) } : {}), // fehlt in alten Sicherungen
+    ...(typeof raw.hear === 'string' ? { hear: safeUrl(raw.hear) || '' } : {}),
     rights: ['owned', 'free'].includes(raw.rights) ? raw.rights : '',
     audioKind: kind, audioId: kind === 'file' ? raw.audioId : '', audioName: kind === 'file' ? str(raw.audioName) : '',
     audioUrl: kind === 'link' ? url : '',

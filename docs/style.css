@@ -138,3 +138,5 @@ summary.link { display: list-item; }
 .legend { display: grid; align-items: baseline; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 10px; font-size: 15px; line-height: 1.4; }
 .legend dt.zz.zz { font-size: 19px; line-height: 1.1; }
 .legend dd { margin: 0; }
+.hear p { margin-top: 6px; }
+.field .hear { margin-top: 8px; }

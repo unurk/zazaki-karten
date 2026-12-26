@@ -62,7 +62,7 @@ export function uid() {
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-// Dazu kommt optional `pron` (Aussprache-Hilfe). Fehlt das Feld ganz, wurde es nie gesetzt.
+// Dazu kommen optional `pron` (Aussprache-Hilfe) und `hear` (Hör-Link). Fehlt ein Feld ganz, wurde es nie gesetzt.
 
 /** Was fehlt, damit die Karte gelernt werden darf? Leere Liste = vollständig. */
 export function missing(card) {

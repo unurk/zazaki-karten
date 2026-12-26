@@ -77,6 +77,12 @@ function wav(seconds) { // leiser Testton
   await tap('Besitze ich rechtmäßig');
   await page.getByLabel(/Grammatikhinweis/).fill('Testhinweis');
   await page.getByLabel(/^Aussprache-Hilfe/).fill('test-a je');
+  await page.getByLabel(/^Hör-Link/).fill('http://example.org/v');
+  assert.equal(await page.getByRole('link', { name: 'Anhören (Video)' }).count(), 0);
+  await tap('Speichern');
+  await page.getByText('Hör-Link muss mit https:// beginnen').waitFor();
+  await page.getByLabel(/^Hör-Link/).fill('https://example.org/v');
+  await page.getByText('Hörbeispiel: example.org').waitFor();
   await shot('3-karte-bearbeiten');
   if (out) await page.screenshot({ path: path.join(out, '3b-karte-ganz.png'), fullPage: true });
   await tap('Speichern');
@@ -239,7 +245,8 @@ function wav(seconds) { // leiser Testton
 
   // Kartenpaket: laden, nichts doppelt, Lernstand und eigene Karten bleiben
   const pctx = await browser.newContext({ ...phone, locale: 'de-DE' });
-  const pp = await pctx.newPage();
+  const pp = await pctx.newPage(), pforeign = [];
+  pctx.on('request', (r) => { if (!r.url().startsWith(base) && !/^(blob|data):/.test(r.url())) pforeign.push(r.url()); });
   pp.setDefaultTimeout(5000);
   pp.on('pageerror', (e) => problems.push(String(e)));
   const deck = () => pp.evaluate(() => new Promise((res) => { const o = indexedDB.open('zazaki-karten'); o.onsuccess = () => { const q = o.result.transaction('cards').objectStore('cards').getAll(); q.onsuccess = () => { o.result.close(); res(q.result.filter((c) => !c.placeholder)); }; }; }));
@@ -264,7 +271,10 @@ function wav(seconds) { // leiser Testton
   assert.ok(!(await pp.locator('main').innerText()).includes('ch-jär'), 'Vorderseite verrät die Aussprache nicht');
   await pp.getByRole('button', { name: 'Laut gesagt, umdrehen' }).click();
   await pp.getByText('mah be/ve ch-jär di').waitFor();
-  if (out) await pp.screenshot({ path: path.join(out, '17-aussprache.png') });
+  const hear = pp.getByRole('link', { name: 'Anhören (Video)' });
+  assert.deepEqual([await hear.getAttribute('href'), await hear.getAttribute('target'), await hear.getAttribute('rel')], ['https://www.instagram.com/reel/DW4Gi0Hss-q/', '_blank', 'noopener noreferrer']);
+  await pp.getByText('Hörbeispiel: Instagram @zazacrashkurs').waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '17-aussprache.png'), fullPage: true });
   await pp.getByText('Zeichen und Anhören').click();
   await pp.getByText('Rachen-r, kein g').waitFor();
   assert.ok(await pp.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -277,7 +287,13 @@ function wav(seconds) { // leiser Testton
   await pp.evaluate(() => { location.hash = '#/karten'; });
   await pp.getByText('tɨ koh-ti ni-seh-na roh').waitFor();
   if (out) await pp.screenshot({ path: path.join(out, '19-liste.png') });
+  await pp.getByText('Wie heißt du?').click();
+  await pp.getByText('Hörbeispiel: Instagram @zazaca_turkuler').waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '20-formular.png'), fullPage: true });
+  await pp.getByRole('link', { name: 'Abbrechen' }).click();
   await pp.getByText('Wo wohnst du?').click();
+  await pp.getByRole('button', { name: 'Karte löschen' }).waitFor();
+  assert.equal(await pp.getByRole('link', { name: 'Anhören (Video)' }).count(), 0, 'Karte 9 ohne Link');
   await pp.getByRole('button', { name: 'Karte löschen' }).click();
   await pp.locator('dialog').getByRole('button', { name: 'Karte löschen' }).click();
   await pp.getByText('Karte gelöscht').waitFor();
@@ -286,6 +302,7 @@ function wav(seconds) { // leiser Testton
   await pp.getByText('Alle 10 Karten sind in deinem Deck.').waitFor();
   assert.equal((await deck()).length, 10);
   assert.deepEqual((await deck()).find((x) => x.front === 'Hallo!'), learned, 'Lernstand bleibt');
+  assert.deepEqual(pforeign, [], 'Hör-Links werden nie von selbst geladen');
   await pctx.close();
 
   // Offline

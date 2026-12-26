@@ -1,5 +1,5 @@
 // Legt die App-Dateien offline ab. Bei jeder Änderung an der App VERSION erhöhen.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'zazaki-karten-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'core.js', 'io.js', 'db.js', 'audio.js', 'pack.js',
   'manifest.json', 'icon-192.png', 'icon.svg'];
