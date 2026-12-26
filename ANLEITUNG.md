@@ -40,7 +40,7 @@ Jeder Paketsatz hat eine **synthetische Stimme** (Meta MMS-TTS, CC BY-NC 4.0): �
 
 Acht der zehn Paketkarten haben zusätzlich den Link **„Echte Sprecher anhören“** mit einem Hörbeispiel auf Instagram, nur verlinkt und mit Quellenhinweis. Ohne Link sind „Ich heiße Hesen.“ und „Wo wohnst du?“. Die Begrüßung steht als „Ma ve xêr di!“ im Paket: Keskin schreibt „be“, in Pilemurîye wird „ve“ gesprochen (von Muttersprachlerin bestätigt). Schon geladene Karten werden einmalig angepasst, wenn dort noch „Ma be xêr di!“ steht; eigene Änderungen und Lernstand bleiben.
 
-Auch die Hör-Links werden bei schon geladenen Karten nachgetragen; ein von dir geleertes oder geändertes Feld bleibt so.
+Sechs Paketkarten haben eine **Merkhilfe**. Auch Hör-Links und Merkhilfen werden bei schon geladenen Karten nachgetragen; ein von dir geleertes oder geändertes Feld bleibt so.
 
 ## Der Tag in drei Schritten
 
@@ -65,6 +65,7 @@ Der Bereich „Sprechen“ zeigt alle 10 Paketsätze (danach eigene Karten) und 
 | Deutscher Satz | ja | Vorderseite |
 | Zazaki-Satz | ja | genau wie in der Quelle, z. B. für Ost-Dêrsim |
 | Aussprache-Hilfe | nein | Lesehilfe unter dem Zazaki-Satz, keine Aufnahme |
+| Merkhilfe | nein | Eselsbrücke, steht unter der Aussprache; leer wird nichts angezeigt |
 | Hör-Link | nein | nur https; öffnet z. B. ein Video außerhalb der App |
 | Quelle | ja | Titel, Autor, Seite oder Webseite |
 | Nutzungsrecht | ja | rechtmäßig im Besitz oder frei lizenziert |
@@ -91,7 +92,7 @@ Unvollständige Karten werden gespeichert, aber nicht abgefragt.
 ## Sichern und übertragen
 
 - **JSON** ist die vollständige Sicherung: Karten, Audiodateien, Verlauf, Einstellungen. Am besten alle ein bis zwei Wochen in „Dateien“ ablegen; die App erinnert nach 14 Tagen.
-- **CSV** enthält nur Texte und Links. Zum Import genügen `deutsch` und `zazaki`; weitere Spalten: `aussprache`, `hoer_link`, `quelle`, `nutzungsrecht` (`besitz` oder `frei`), `grammatik`, `audio_link`, `audio_start`, `audio_ende`, `pausiert`. Mit der Spalte `id` aus dem Export werden bestehende Karten aktualisiert, ihr Lernstand bleibt.
+- **CSV** enthält nur Texte und Links. Zum Import genügen `deutsch` und `zazaki`; weitere Spalten: `aussprache`, `hoer_link`, `quelle`, `nutzungsrecht` (`besitz` oder `frei`), `grammatik`, `merkhilfe`, `audio_link`, `audio_start`, `audio_ende`, `pausiert`. Mit der Spalte `id` aus dem Export werden bestehende Karten aktualisiert, ihr Lernstand bleibt.
 
 Wer die App vom Home-Bildschirm löscht, löscht auch die Karten darin.
 

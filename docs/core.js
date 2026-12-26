@@ -63,7 +63,7 @@ export function uid() {
   return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-// Dazu kommen optional `pron` (Aussprache-Hilfe) und `hear` (Hör-Link). Fehlt ein Feld ganz, wurde es nie gesetzt.
+// Dazu kommen optional `pron` (Aussprache-Hilfe), `hear` (Hör-Link) und `merkhilfe` (Eselsbrücke). Fehlt ein Feld ganz, wurde es nie gesetzt.
 // Paketkarten tragen `rev`: den Paket-Stand, auf den sie schon gebracht wurden (siehe pack.js).
 
 /** Was fehlt, damit die Karte gelernt werden darf? Leere Liste = vollständig. */

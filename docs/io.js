@@ -6,13 +6,13 @@ const RATINGS = ['again', 'hard', 'good', 'easy'];
 const ID = /^[\w-]{1,64}$/;
 
 // ---------- CSV ----------
-export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'aussprache', 'quelle', 'nutzungsrecht', 'grammatik', 'hoer_link',
+export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'aussprache', 'quelle', 'nutzungsrecht', 'grammatik', 'merkhilfe', 'hoer_link',
   'audio_link', 'audio_start', 'audio_ende', 'pausiert', 'audio_datei', 'stufe', 'faellig'];
 
 export function toCsv(cards) {
   const q = (v) => (/[;"\n\r]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const rows = cards.filter((c) => !c.placeholder).map((c) => [
-    c.id, c.front, c.back, c.pron, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar, c.hear,
+    c.id, c.front, c.back, c.pron, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar, c.merkhilfe, c.hear,
     c.audioUrl, formatTime(c.audioStart), formatTime(c.audioEnd), c.paused ? 'ja' : '',
     c.audioName, String(c.stage), c.due]);
   // BOM + Semikolon: öffnet sich in Numbers und deutschem Excel korrekt.
@@ -67,6 +67,7 @@ export function planCsv(text, cards) {
     const f = { front: get('deutsch'), back: get('zazaki') };
     if (!f.front) { plan.skipped.push(`Zeile ${line}: deutscher Satz fehlt`); return; }
     if (get('aussprache') !== undefined) f.pron = get('aussprache');
+    if (get('merkhilfe') !== undefined) f.merkhilfe = get('merkhilfe');
     if (get('quelle') !== undefined) f.source = get('quelle');
     if (get('nutzungsrecht') !== undefined) f.rights = rightsFrom(get('nutzungsrecht'));
     if (get('grammatik') !== undefined) f.grammar = get('grammatik');
@@ -147,6 +148,7 @@ function sanitizeCard(raw, audioIds) {
   const c = newCard({
     id: raw.id, front: str(raw.front), back: str(raw.back), source: str(raw.source), grammar: str(raw.grammar),
     ...(typeof raw.pron === 'string' ? { pron: str(raw.pron) } : {}), // fehlt in alten Sicherungen
+    ...(typeof raw.merkhilfe === 'string' ? { merkhilfe: str(raw.merkhilfe) } : {}),
     ...(typeof raw.hear === 'string' ? { hear: safeUrl(raw.hear) || '' } : {}),
     ...(num(raw.rev, 1, 1e6, 0) ? { rev: Math.floor(raw.rev) } : {}),
     rights: ['owned', 'free'].includes(raw.rights) ? raw.rights : '',

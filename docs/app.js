@@ -158,6 +158,7 @@ const legend = () => [
   h('p', { class: 'muted small' }, 'In den Hilfszeilen steht ɨ für den Laut ı und ʁ für den Laut ğ.'),
 ];
 const pronLabel = (c) => (isPackPron(c) ? 'Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme' : 'Aussprache-Hilfe, keine Aufnahme');
+const hintBox = (c) => c.merkhilfe && h('div', { class: 'merk small' }, h('p', { class: 'muted' }, 'Merkhilfe'), h('p', { class: 'pre' }, c.merkhilfe));
 const pronBox = (c) => c.pron && h('div', { class: 'pron' }, h('p', { class: 'muted small' }, pronLabel(c)), h('p', { class: 'pre say' }, c.pron),
   h('details', {}, h('summary', { class: 'link' }, 'Zeichen und Anhören'), legend(), h('p', { class: 'muted small' }, LISTEN)));
 
@@ -490,7 +491,7 @@ function viewCards(filter = 'alle') {
   const draw = () => {
     const q = C.fold(query.trim());
     const hits = list.filter(active[2])
-      .filter((c) => !q || C.fold([c.front, c.back, c.pron || '', c.source, c.grammar].join(' ')).includes(q))
+      .filter((c) => !q || C.fold([c.front, c.back, c.pron || '', c.merkhilfe || '', c.source, c.grammar].join(' ')).includes(q))
       .sort((a, b) => a.placeholder - b.placeholder || b.createdAt - a.createdAt);
     box.replaceChildren(hits.length ? h('ul', { class: 'list' }, hits.map((c) => h('li', {}, cardRow(c))))
       : h('p', { class: 'muted' }, q ? 'Keine Karte passt zur Suche.' : 'Hier ist gerade nichts.'));
@@ -546,6 +547,8 @@ function viewEdit(id) {
     } }, ch)));
 
   const pron = text('pron', { ...zz, class: '', placeholder: 'So, wie du den Satz auf Deutsch lesen würdest' });
+
+  const merkhilfe = text('merkhilfe', { placeholder: 'Womit merkst du dir den Satz?' });
 
   const hear = h('input', { type: 'url', id: 'f-hear', value: d.hear, placeholder: 'https://…', autocapitalize: 'off', autocorrect: 'off', autocomplete: 'off', oninput: () => { d.hear = hear.value; touch(); drawHear(); } });
   const hearOpen = h('div');
@@ -614,7 +617,7 @@ function viewEdit(id) {
 
   async function save() {
     const start = C.parseTime(from.value), end = C.parseTime(to.value);
-    const next = { ...old, front: C.clean(d.front), back: C.clean(d.back), pron: C.clean(d.pron), source: C.clean(d.source), rights: d.rights, grammar: C.clean(d.grammar), paused: d.paused,
+    const next = { ...old, front: C.clean(d.front), back: C.clean(d.back), pron: C.clean(d.pron), merkhilfe: C.clean(d.merkhilfe), source: C.clean(d.source), rights: d.rights, grammar: C.clean(d.grammar), paused: d.paused,
       audioKind: '', audioId: '', audioName: '', audioUrl: '', audioStart: null, audioEnd: null, placeholder: false, updatedAt: Date.now() };
     if (!next.front) { toast('Der deutsche Satz fehlt noch.'); front.focus(); return; }
     if (isPackCard(next)) next.rev = PACK.rev; // ab jetzt gilt die Fassung des Nutzers
@@ -679,6 +682,7 @@ function viewEdit(id) {
       field('front', 'Deutscher Satz', front),
       field('back', 'Zazaki-Satz', back, keys),
       field('pron', 'Aussprache-Hilfe (optional)', pron, h('p', { class: 'muted small hint' }, `${isPackPron(old) ? 'Nach Keskin-Alphabet, keine Aufnahme' : 'Eine Lesehilfe, keine Aufnahme'}. ${LISTEN}`)),
+      field('merkhilfe', 'Merkhilfe (optional)', merkhilfe),
       field('hear', 'Hör-Link (optional)', hear, h('p', { class: 'muted small hint' }, 'Zum Beispiel ein Video mit dem Satz. Es öffnet sich außerhalb der App.'), hearOpen),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Audio (optional)'),
         h('div', { class: 'stack' }, seg([['', 'Keins'], ['file', 'Datei'], ['link', 'Link']], d.audioKind, (v) => { d.audioKind = v; touch(); audio.pause(); if (v === 'file') loadClip(); drawAudio(); }, 'Audio'), audioBox)),
@@ -778,7 +782,7 @@ const autoplay = (c, p, v) => { if (S.settings.autoplay) (c.audioKind === 'file'
 function showIntro(c) {
   const clip = clipOf(c), p = clip && player(() => clip);
   audio.prepare(clip).catch(fail);
-  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), pronBox(c), sound(c, p).kids, extras(c)),
+  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), pronBox(c), hintBox(c), sound(c, p).kids, extras(c)),
     h('div', { class: 'stack' },
       h('p', { class: 'muted small' }, clip || packVoice(c) ? 'Hör zu und sprich den Satz dreimal laut nach. Gleich wirst du abgefragt.' : 'Lies den Satz dreimal laut. Gleich wirst du abgefragt.'),
       btn('Weiter', async () => {
@@ -802,7 +806,7 @@ function showBack(c, clip) {
   const p = clip && player(() => clip), snd = sound(c, p);
   const rate = (rating, label) => h('button', { type: 'button', onclick: (e) => { e.currentTarget.parentElement.inert = true; answer(c, rating).catch(fail); } },
     label, h('small', {}, C.intervalLabel(C.nextStage(c.stage, rating))));
-  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), pronBox(c), snd.kids, extras(c)),
+  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), pronBox(c), hintBox(c), snd.kids, extras(c)),
     h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Wie gut kam der Satz? Darunter steht, wann er wiederkommt.'),
       h('div', { class: 'rates' }, rate('again', 'Nochmal'), rate('hard', 'Schwer'), rate('good', 'Gut'), rate('easy', 'Leicht'))));
   autoplay(c, p, snd.v);

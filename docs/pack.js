@@ -26,6 +26,16 @@ const CHANGED = {
   'paket-woche-1-10': { grammar: 'Gegengruß: Oğır bo!' },
 };
 
+/** Merkhilfen je Karte (Nummer im Paket). Karten ohne Eintrag haben bewusst keine. */
+const MERKHILFEN = {
+  1: 'xêr kennst du aus dem Türkischen: hayır (Gutes/Wohl).',
+  2: 'sılamet = türkisch selamet (Wohlbefinden).',
+  3: 'namê = Name, to = du – beides mit Deutsch verwandt.',
+  4: 'namê = Name; Endung -o für Männer, -a für Frauen.',
+  6: 'ez = ich, tı = du (verwandt mit deutsch du).',
+  10: 'xatır = türkisch hatır (Abschied/Gedenken).',
+};
+
 export const PACK = {
   id: 'woche-1',
   rev: 2,
@@ -52,12 +62,13 @@ export const PACK = {
       'tɨ koh-ti ni-seh-na roh'],
     ['Auf Wiedersehen!', 'Xatır be to!', 'Gegengruß: Oğır bo! In Pilemurîye vermutlich ebenfalls ve statt be gesprochen, noch zu prüfen.',
       'chah-tɨr be toh (Gegengruß Oğır bo!: oh-ʁɨr boh)', SMALLTALK],
-  ].map(([front, back, grammar, pron, hear], i) => ({ id: `paket-woche-1-${String(i + 1).padStart(2, '0')}`, front, back, grammar, pron, ...(hear ? { hear } : {}) })),
+  ].map(([front, back, grammar, pron, hear], i) => ({ id: `paket-woche-1-${String(i + 1).padStart(2, '0')}`, front, back, grammar, pron,
+    ...(hear ? { hear } : {}), ...(MERKHILFEN[i + 1] ? { merkhilfe: MERKHILFEN[i + 1] } : {}) })),
 };
 
 /** Paketkarten auf den Stand des Pakets bringen (früher geladen oder aus alter Sicherung). Lernstand bleibt immer.
  *  1. Korrekturen (CHANGED): einmal je Karte, nur bei unverändertem Zazaki-Satz und nur Felder mit altem Paket-Text.
- *  2. Aussprache und Hör-Link, falls das Feld noch ganz fehlt; ein bewusst geleertes Feld ('') bleibt leer. */
+ *  2. Aussprache, Hör-Link und Merkhilfe, falls das Feld noch ganz fehlt; ein bewusst geleertes Feld ('') bleibt leer. */
 export function fillPack(cards, pack = PACK) {
   const byId = new Map(pack.cards.map((c) => [c.id, c]));
   const out = [];
@@ -72,7 +83,7 @@ export function fillPack(cards, pack = PACK) {
         for (const k of Object.keys(was)) if (clean(c[k]) === clean(was[k])) add[k] = p[k];
     }
     if (clean(add.back || c.back) === clean(p.back))
-      for (const k of ['pron', 'hear']) if (c[k] === undefined && p[k]) add[k] = p[k];
+      for (const k of ['pron', 'hear', 'merkhilfe']) if (c[k] === undefined && p[k]) add[k] = p[k];
     if (Object.keys(add).length) out.push({ ...c, ...add });
   }
   return out;

@@ -71,6 +71,7 @@ function wav(seconds) { // leiser Testton
   await tap('Besitze ich rechtmäßig');
   await page.getByLabel(/Grammatikhinweis/).fill('Testhinweis');
   await page.getByLabel(/^Aussprache-Hilfe/).fill('test-a je');
+  await page.getByLabel(/^Merkhilfe/).fill('Test-Eselsbrücke');
   await page.getByLabel(/^Hör-Link/).fill('http://example.org/v');
   assert.equal(await page.getByRole('link', { name: 'Echte Sprecher anhören' }).count(), 0);
   await tap('Speichern');
@@ -132,11 +133,12 @@ function wav(seconds) { // leiser Testton
   await tap('Laut gesagt, umdrehen');
   await page.getByText('TEST-A ê').waitFor();
   assert.match(await text(), /Nochmal\s*gleich\s*Schwer\s*1 Tag\s*Gut\s*1 Tag\s*Leicht\s*3 Tage/);
-  assert.match(await text(), /TEST-A ê\s*Aussprache-Hilfe, keine Aufnahme\s*test-a je/);
+  assert.match(await text(), /TEST-A ê\s*Aussprache-Hilfe, keine Aufnahme\s*test-a je\s*Zeichen und Anhören\s*Merkhilfe\s*Test-Eselsbrücke/);
   await shot('7-rueckseite');
   await tap('Nochmal');
   await tap('Laut gesagt, umdrehen'); // B
   assert.match(await text(), /TEST-B/);
+  assert.ok(!(await text()).includes('Merkhilfe'), 'leere Merkhilfe wird nicht angezeigt');
   assert.equal(foreign.length, 0, 'Link wird nicht von selbst geladen');
   await tap('Leicht');
   await tap('Zurücknehmen'); // versehentlich
@@ -189,7 +191,7 @@ function wav(seconds) { // leiser Testton
     return { name: dl.suggestedFilename(), mimeType: 'application/octet-stream', buffer: buf };
   };
   const json = await save('Vollständig sichern'), csv = await save('Texte exportieren');
-  assert.match(csv.buffer.toString(), /Beispielsatz A;TEST-A ê;test-a je;Testquelle, S\. 1;besitz;Testhinweis/);
+  assert.match(csv.buffer.toString(), /Beispielsatz A;TEST-A ê;test-a je;Testquelle, S\. 1;besitz;Testhinweis;Test-Eselsbrücke/);
   const before = await card('Beispielsatz A');
   await tap('Alle Daten löschen'); await tap('Alles löschen');
   await page.getByText('Alles gelöscht').waitFor();
@@ -262,8 +264,10 @@ function wav(seconds) { // leiser Testton
   await pp.getByRole('button', { name: 'Weiter' }).click();
   await pp.getByText('Sag den Satz laut').waitFor();
   assert.ok(!(await pp.locator('main').innerText()).includes('ch-jär'), 'Vorderseite verrät die Aussprache nicht');
+  assert.ok(!(await pp.locator('main').innerText()).includes('Merkhilfe'), 'Vorderseite verrät die Merkhilfe nicht');
   await pp.getByRole('button', { name: 'Laut gesagt, umdrehen' }).click();
   await pp.getByText('mah ve ch-jär di').waitFor();
+  await pp.getByText('xêr kennst du aus dem Türkischen: hayır (Gutes/Wohl).').waitFor();
   const hear = pp.getByRole('link', { name: 'Echte Sprecher anhören' });
   assert.deepEqual([await hear.getAttribute('href'), await hear.getAttribute('target'), await hear.getAttribute('rel')], ['https://www.instagram.com/reel/DW4Gi0Hss-q/', '_blank', 'noopener noreferrer']);
   await pp.getByText('Hörbeispiel: Instagram @zazacrashkurs').waitFor();

@@ -31,7 +31,7 @@ test('Offline-Liste enthält alle App-Dateien', () => {
   for (const f of fs.readdirSync(new URL('../docs/', import.meta.url))) if (!['sw.js', '.nojekyll', 'audio'].includes(f)) assert.ok(sw.includes(`'${f}'`), f);
 });
 test('Aussprache: geladene Paketkarten werden ergänzt, Lernstand und eigene Angaben bleiben', () => {
-  const strip = ({ pron, hear, ...c }) => c;
+  const strip = ({ pron, hear, merkhilfe, ...c }) => c;
   const old = planPack([]).map(strip);
   Object.assign(old[0], { stage: 3, introducedOn: '2026-03-02', due: '2026-03-09', updatedAt: 7, grammar: 'eigene Notiz' });
   old[3].back = 'geändert'; // eigener Name eingesetzt
@@ -39,9 +39,9 @@ test('Aussprache: geladene Paketkarten werden ergänzt, Lernstand und eigene Ang
   const own = newCard({ front: 'Hallo!', back: 'Ma be xêr di!' });
   const add = fillPack([...old, own]);
   assert.equal(add.length, 9); // alle außer der geänderten
-  assert.deepEqual(add[0], { ...old[0], pron: PACK.cards[0].pron, hear: PACK.cards[0].hear });
+  assert.deepEqual(add[0], { ...old[0], pron: PACK.cards[0].pron, hear: PACK.cards[0].hear, merkhilfe: PACK.cards[0].merkhilfe });
   assert.deepEqual([add[3].pron, add[4].pron], ['', 'eigene Hilfe']);
-  assert.deepEqual(fillPack([{ ...old[0], pron: 'x', hear: '' }, { ...old[1], pron: 'x', hear: 'https://example.org/' }]), []);
+  assert.deepEqual(fillPack([{ ...old[0], pron: 'x', hear: '', merkhilfe: '' }, { ...old[1], pron: 'x', hear: 'https://example.org/', merkhilfe: 'eigene' }]), []);
   assert.equal(fillPack([...add, own]).length, 0);
   assert.ok(isPackPron(add[0]) && !isPackPron(old[5]) && !isPackPron(own));
 });
@@ -96,7 +96,7 @@ test('Korrektur be/ve: eigene Änderungen gewinnen, alte Sicherung wird angehobe
   assert.deepEqual(fillPack([{ ...a, back: 'Ma be xêr di' }]), [{ ...a, back: 'Ma be xêr di', rev: 2 }]);
   const own = fillPack([{ ...a, grammar: 'eigene Notiz', pron: '', hear: '' }])[0];
   assert.deepEqual([own.back, own.grammar, own.pron, own.hear], ['Ma ve xêr di!', 'eigene Notiz', '', '']);
-  const veryOld = fillPack([(({ pron, hear, ...x }) => x)(a)])[0];
+  const veryOld = fillPack([(({ pron, hear, merkhilfe, ...x }) => x)(a)])[0];
   assert.deepEqual([veryOld.back, veryOld.pron, veryOld.hear], ['Ma ve xêr di!', PACK.cards[0].pron, PACK.cards[0].hear]);
   assert.deepEqual(fillPack([newCard({ front: 'Hallo!', back: OLD.back })]), [], 'selbst angelegte Karte bleibt');
   const json = (cards) => IO.parseJson(IO.toJson({ cards, reviews: [], days: [], settings: {}, audio: [] })).cards;
@@ -117,4 +117,36 @@ test('Stimme: Service Worker speichert genau diese Dateien', () => {
   const list = new Function('self', sw + '; return { VOICES, FILES };')({ addEventListener() {} });
   assert.deepEqual([...list.VOICES].sort(), PACK.cards.flatMap((c) => Object.values(packVoice(c))).sort());
   for (const f of list.FILES) assert.ok(existsSync(new URL('../docs/' + f, import.meta.url)), f);
+});
+const HINTS = [
+  'xêr kennst du aus dem Türkischen: hayır (Gutes/Wohl).',
+  'sılamet = türkisch selamet (Wohlbefinden).',
+  'namê = Name, to = du – beides mit Deutsch verwandt.',
+  'namê = Name; Endung -o für Männer, -a für Frauen.',
+  undefined,
+  'ez = ich, tı = du (verwandt mit deutsch du).',
+  undefined,
+  undefined,
+  undefined,
+  'xatır = türkisch hatır (Abschied/Gedenken).',
+];
+test('Merkhilfe: Wortlaut, Migration, eigene Fassung bleibt', () => {
+  assert.deepEqual(PACK.cards.map((c) => c.merkhilfe), HINTS);
+  const old = planPack([]).map(({ merkhilfe, ...c }) => ({ ...c, stage: 4, introducedOn: '2026-03-02', due: '2026-03-16', updatedAt: 7, grammar: 'eigene Notiz' }));
+  const up = fillPack(old);
+  assert.deepEqual(up, old.map((c, i) => ({ ...c, merkhilfe: HINTS[i] })).filter((c) => c.merkhilfe), 'nur die Merkhilfe kommt dazu');
+  assert.deepEqual(fillPack(up), []);
+  assert.deepEqual(fillPack([{ ...old[0], merkhilfe: '' }, { ...old[1], merkhilfe: 'meine' }, { ...old[2], back: 'anderer Satz' }]), []);
+});
+test('Merkhilfe: JSON und CSV hin und zurück', () => {
+  const all = planPack([]);
+  all[4].merkhilfe = 'eigene; mit "Zeichen"\nund Zeile'; all[5].merkhilfe = '';
+  const back = IO.parseJson(IO.toJson({ cards: all, reviews: [], days: [], settings: {}, audio: [] })).cards;
+  assert.deepEqual(back.map((c) => c.merkhilfe), all.map((c) => c.merkhilfe));
+  assert.deepEqual(IO.planCsv(IO.toCsv(all), []).create.map((c) => c.merkhilfe || ''), all.map((c) => c.merkhilfe || ''));
+  assert.equal(IO.planCsv(IO.toCsv(all), all).same, 10, 'unveränderter Export ändert nichts');
+  const up = IO.planCsv(`id;deutsch;zazaki;merkhilfe\n${all[0].id};${all[0].front};${all[0].back};neu`, [{ ...all[0], stage: 4 }]).update[0];
+  assert.deepEqual([up.merkhilfe, up.stage], ['neu', 4]);
+  const same = IO.planCsv(`id;deutsch;zazaki\n${all[0].id};neu;${all[0].back}`, all).update[0];
+  assert.equal(same.merkhilfe, all[0].merkhilfe, 'CSV ohne Spalte lässt sie stehen');
 });
