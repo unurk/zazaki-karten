@@ -17,7 +17,8 @@ test('Paket: nichts doppelt, auch bei bearbeiteten oder selbst eingetippten Kart
   const all = planPack([]);
   assert.equal(planPack(all).length, 0);
   assert.equal(planPack([{ ...all[0], front: 'geändert', stage: 4 }]).length, 9);
-  assert.equal(planPack([newCard({ front: ' Hallo! ', back: 'Ma be xêr di!'.normalize('NFD') })]).length, 9);
+  assert.equal(planPack([newCard({ front: 'Hallo!', back: 'Ma be xêr di!' })]).length, 9, 'frühere Schreibweise zählt als vorhanden');
+  assert.equal(planPack([newCard({ front: ' Hallo! ', back: 'Ma ve xêr di!'.normalize('NFD') })]).length, 9);
 });
 test('Paket: Sicherung mit Lernstand gewinnt gegen frisch geladene Karten', () => {
   const learned = { ...planPack([])[0], stage: 3, introducedOn: '2026-03-02', due: '2026-03-09', updatedAt: 5 };
@@ -71,4 +72,33 @@ test('Hör-Links: Zuordnung, Quellenhinweis, nur https in JSON und CSV', () => {
   assert.equal(json([{ ...all[0], hear: 'javascript:alert(1)' }])[0].hear, '');
   const bad = IO.planCsv(`id;deutsch;zazaki;hoer_link\n${all[0].id};${all[0].front};${all[0].back};http://example.org`, all);
   assert.deepEqual([bad.same, bad.skipped.length], [1, 1], 'unsicherer Link ändert nichts');
+});
+const OLD = { back: 'Ma be xêr di!', pron: 'mah be/ve ch-jär di [ma be/ve χʲɛɾ di] – be/ve in Zone Ma prüfen', grammar: 'In Ost-Dêrsim auch Ma ve xêr di (b wird v). Mit Zone Ma gegenprüfen.' };
+const v4 = () => { // Stand vor der Korrektur, mit Lernstand
+  const c = planPack([]).map(({ rev, ...x }) => ({ ...x, stage: 3, introducedOn: '2026-03-02', due: '2026-03-09', updatedAt: 7 }));
+  Object.assign(c[0], OLD); c[1].grammar = 'Antwort auf den Gruß.'; c[9].grammar = 'Gegengruß: Oğır bo!';
+  return c;
+};
+test('Korrektur be/ve: alte Karten einmalig anheben, Lernstand bleibt', () => {
+  const old = v4(), up = fillPack(old), pack = PACK.cards;
+  assert.equal(pack[0].back, 'Ma ve xêr di!');
+  assert.deepEqual(up[0], { ...old[0], back: pack[0].back, pron: 'mah ve ch-jär di [ma ve χʲɛɾ di]', grammar: pack[0].grammar, rev: 2 });
+  assert.match(up[0].grammar, /Keskin: be; in Pilemurîye gesprochen: ve \(von Muttersprachlerin bestätigt\)/);
+  assert.deepEqual([up[1].back, up[9].back], ['Xêr be sılamet!', 'Xatır be to!'], 'Karte 2 und 10 behalten ihren Satz');
+  for (const i of [1, 9]) assert.match(up[i].grammar, /vermutlich ebenfalls ve .*noch zu prüfen/);
+  for (const i of [2, 3, 4, 5, 6, 7, 8]) assert.deepEqual(up[i], { ...old[i], rev: 2 });
+  assert.deepEqual(fillPack(up), []);
+  assert.deepEqual(fillPack([{ ...up[0], back: OLD.back }]), [], 'bewusst zurückgeändert bleibt');
+});
+test('Korrektur be/ve: eigene Änderungen gewinnen, alte Sicherung wird angehoben', () => {
+  const [a] = v4();
+  assert.deepEqual(fillPack([{ ...a, back: 'Ma be xêr di' }]), [{ ...a, back: 'Ma be xêr di', rev: 2 }]);
+  const own = fillPack([{ ...a, grammar: 'eigene Notiz', pron: '', hear: '' }])[0];
+  assert.deepEqual([own.back, own.grammar, own.pron, own.hear], ['Ma ve xêr di!', 'eigene Notiz', '', '']);
+  const veryOld = fillPack([(({ pron, hear, ...x }) => x)(a)])[0];
+  assert.deepEqual([veryOld.back, veryOld.pron, veryOld.hear], ['Ma ve xêr di!', PACK.cards[0].pron, PACK.cards[0].hear]);
+  assert.deepEqual(fillPack([newCard({ front: 'Hallo!', back: OLD.back })]), [], 'selbst angelegte Karte bleibt');
+  const json = (cards) => IO.parseJson(IO.toJson({ cards, reviews: [], days: [], settings: {}, audio: [] })).cards;
+  assert.equal(fillPack(json([a]))[0].back, 'Ma ve xêr di!');
+  assert.equal(json(fillPack([a]))[0].rev, 2);
 });

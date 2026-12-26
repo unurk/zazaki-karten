@@ -2,7 +2,7 @@ import * as C from './core.js';
 import * as db from './db.js';
 import * as IO from './io.js';
 import * as audio from './audio.js';
-import { PACK, LEGEND, planPack, fillPack, isPackPron, hearInfo } from './pack.js';
+import { PACK, LEGEND, planPack, fillPack, isPackCard, isPackPron, hearInfo } from './pack.js';
 
 // ---------- Zustand ----------
 const S = { cards: new Map(), reviews: [], days: new Map(), settings: { ...C.DEFAULT_SETTINGS }, meta: {} };
@@ -391,6 +391,7 @@ function viewEdit(id) {
     const next = { ...old, front: C.clean(d.front), back: C.clean(d.back), pron: C.clean(d.pron), source: C.clean(d.source), rights: d.rights, grammar: C.clean(d.grammar), paused: d.paused,
       audioKind: '', audioId: '', audioName: '', audioUrl: '', audioStart: null, audioEnd: null, placeholder: false, updatedAt: Date.now() };
     if (!next.front) { toast('Der deutsche Satz fehlt noch.'); front.focus(); return; }
+    if (isPackCard(next)) next.rev = PACK.rev; // ab jetzt gilt die Fassung des Nutzers
     next.hear = '';
     if (hear.value.trim()) {
       next.hear = C.safeUrl(hear.value);

@@ -36,7 +36,9 @@ Unter „Heute“ auf „Kartenpaket Woche 1 laden“ tippen (später auch unter
 
 Jede Paketkarte hat eine **Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme**. Schon geladene Paketkarten bekommen sie beim nächsten App-Start, sofern ihr Zazaki-Satz unverändert ist. Die Zeichen erklärt „Mehr“ unter „Aussprache-Zeichen“. Zum echten Hören: Zone Ma oder Zazakî Quiz.
 
-Acht der zehn Paketkarten haben zusätzlich den Knopf **„Anhören (Video)“** mit einem Hörbeispiel auf Instagram, nur verlinkt und mit Quellenhinweis. Ohne Link sind „Ich heiße Hesen.“ und „Wo wohnst du?“. Auch diese Links werden bei schon geladenen Karten nachgetragen; ein von dir geleertes oder geändertes Feld bleibt so.
+Acht der zehn Paketkarten haben zusätzlich den Knopf **„Anhören (Video)“** mit einem Hörbeispiel auf Instagram, nur verlinkt und mit Quellenhinweis. Ohne Link sind „Ich heiße Hesen.“ und „Wo wohnst du?“. Die Begrüßung steht als „Ma ve xêr di!“ im Paket: Keskin schreibt „be“, in Pilemurîye wird „ve“ gesprochen (von Muttersprachlerin bestätigt). Schon geladene Karten werden einmalig angepasst, wenn dort noch „Ma be xêr di!“ steht; eigene Änderungen und Lernstand bleiben.
+
+Auch die Hör-Links werden bei schon geladenen Karten nachgetragen; ein von dir geleertes oder geändertes Feld bleibt so.
 
 ## Karten
 

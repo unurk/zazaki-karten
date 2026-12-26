@@ -147,6 +147,7 @@ function sanitizeCard(raw, audioIds) {
     id: raw.id, front: str(raw.front), back: str(raw.back), source: str(raw.source), grammar: str(raw.grammar),
     ...(typeof raw.pron === 'string' ? { pron: str(raw.pron) } : {}), // fehlt in alten Sicherungen
     ...(typeof raw.hear === 'string' ? { hear: safeUrl(raw.hear) || '' } : {}),
+    ...(num(raw.rev, 1, 1e6, 0) ? { rev: Math.floor(raw.rev) } : {}),
     rights: ['owned', 'free'].includes(raw.rights) ? raw.rights : '',
     audioKind: kind, audioId: kind === 'file' ? raw.audioId : '', audioName: kind === 'file' ? str(raw.audioName) : '',
     audioUrl: kind === 'link' ? url : '',

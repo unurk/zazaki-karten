@@ -63,6 +63,7 @@ export function uid() {
 }
 
 // Dazu kommen optional `pron` (Aussprache-Hilfe) und `hear` (Hör-Link). Fehlt ein Feld ganz, wurde es nie gesetzt.
+// Paketkarten tragen `rev`: den Paket-Stand, auf den sie schon gebracht wurden (siehe pack.js).
 
 /** Was fehlt, damit die Karte gelernt werden darf? Leere Liste = vollständig. */
 export function missing(card) {
