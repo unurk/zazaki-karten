@@ -39,6 +39,7 @@ const out = process.argv[2];
     await p.getByRole('link', { name: 'Sprechen' }).click();
     await p.getByText('Heute geübt: 0 von 10').waitFor();
     assert.equal(await p.locator('.item.speak').count(), 10);
+    assert.equal((await text()).match(/ · Audio$/gm).length, 10, 'alle Sätze mit Audio');
     await shot('30-sprechen-liste');
     await p.getByText('Ma ve xêr di!').click();
     await p.getByText('Synthetische Stimme: Meta MMS-TTS, CC BY-NC 4.0').waitFor();
@@ -49,6 +50,13 @@ const out = process.argv[2];
     await btn('Originaltempo').click(); await p.locator('.btn.on').waitFor(); await btn('Originaltempo').click(); await idle(); // Pause
     assert.equal(await len(), 2);
     assert.equal(new Set(await p.evaluate(() => window.played)).size, 2, 'langsam und normal sind zwei Dateien');
+    // alle 20 Stimmen lassen sich abspielen, langsam dauert länger
+    const times = await p.evaluate(async () => {
+      const audio = await import('./audio.js'), { PACK, packVoice } = await import('./pack.js');
+      const long = (clip) => new Promise((res, rej) => { const a = new Audio(clip.url); a.onloadedmetadata = () => res(a.duration); a.onerror = () => rej(new Error('nicht abspielbar')); });
+      return Promise.all(PACK.cards.map(async (c) => { const o = await audio.loadOriginal(c, packVoice(c)); return [await long(o.normal), await long(o.slow)]; }));
+    });
+    assert.ok(times.length === 10 && times.every(([a, b]) => a > 0.4 && b > a * 1.1), JSON.stringify(times));
     // aufnehmen, bleibt gespeichert
     await btn('Nachsprechen aufnehmen').click();
     await btn('Aufnahme stoppen').waitFor();
@@ -120,11 +128,8 @@ const out = process.argv[2];
 
     // Offline: Stimmen kommen aus dem Speicher
     await p.evaluate(() => navigator.serviceWorker.ready);
-    await p.waitForFunction(async () => (await (await caches.open('zazaki-audio-v1')).keys()).length === 20);
     await p.reload();
     await ctx.setOffline(true);
-    const code = await p.evaluate(async () => (await fetch('audio/woche1/10-langsam.mp3')).status);
-    assert.equal(code, 200);
     await go('#/sprechen/paket-woche-1-10'); await p.reload();
     await btn('Originaltempo').click(); await p.locator('.btn.on').waitFor(); await idle();
     assert.deepEqual([errors, foreign], [[], []], 'keine Fehler, nichts geht ins Netz');
@@ -158,19 +163,16 @@ const out = process.argv[2];
     console.log('Ohne Mikrofon: bestanden.');
   };
 
-  const withoutVoices = async () => { // Sprachdateien fehlen auf dem Server
-    const own = await serve({ voices: 'none' });
+  const withoutVoices = async () => { // Skripte mit den Stimmen fehlen
+    const own = await serve({ voices: 'keine' });
     const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
     const { p, errors, btn } = await open(browser);
     await p.goto(own.base + '#/sprechen/paket-woche-1-01');
-    await p.getByText('Die Stimme zu diesem Satz fehlt noch').waitFor();
+    await p.getByText('Die Stimme ließ sich nicht laden').waitFor();
     await btn('Nachsprechen aufnehmen').click(); await btn('Aufnahme stoppen').waitFor(); await p.waitForTimeout(300);
     await btn('Aufnahme stoppen').click(); await btn('Meine Aufnahme').waitFor();
     assert.equal(await btn('Vergleich: Original → Ich').count(), 0);
-    await p.evaluate(() => navigator.serviceWorker.ready); // Installation klappt trotzdem
-    own.state.voices = 'stub'; // später abgelegt
-    await p.reload(); await p.reload();
-    await btn('Vergleich: Original → Ich').waitFor();
+    for (const v of ['mp3', 'echt']) { own.state.voices = v; await p.reload(); await btn('Vergleich: Original → Ich').waitFor(); }
     assert.deepEqual(errors, []);
     await browser.close(); own.server.closeAllConnections(); own.server.close();
     console.log('Ohne Sprachdateien: bestanden.');

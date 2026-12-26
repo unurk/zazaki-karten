@@ -98,7 +98,7 @@ Wer die App vom Home-Bildschirm löscht, löscht auch die Karten darin.
 
 ## Für Änderungen am Code
 
-`core.js` Planung und Statistik, `io.js` Import/Export, `db.js` Speicher, `audio.js` Wiedergabe, `record.js` Aufnahme, `app.js` Oberfläche, `pack.js` Kartenpaket, `sw.js` Offline-Betrieb. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst behalten installierte Geräte die alte Fassung. Werden Stimmen in `docs/audio` ersetzt, dort auch `AUDIO` hochzählen. Erzeugt werden sie mit `tools/stimmen.py`.
+`core.js` Planung und Statistik, `io.js` Import/Export, `db.js` Speicher, `audio.js` Wiedergabe, `record.js` Aufnahme, `app.js` Oberfläche, `pack.js` Kartenpaket, `sw.js` Offline-Betrieb. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst behalten installierte Geräte die alte Fassung. Das gilt auch, wenn Stimmen ersetzt werden: Die App nimmt sie aus `docs/audio-woche1-1.js` bis `-4.js` (MP3 als Data-URI), nur wenn dort eine fehlt aus `docs/audio/woche1/`. `tools/stimmen.py` erzeugt MP3-Dateien für diesen Ordner.
 
 ```bash
 npm test

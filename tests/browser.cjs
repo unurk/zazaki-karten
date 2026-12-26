@@ -284,6 +284,7 @@ function wav(seconds) { // leiser Testton
   await pp.evaluate(() => { location.hash = '#/karten'; });
   await pp.getByText('tɨ koh-ti ni-seh-na roh').waitFor();
   if (out) await pp.screenshot({ path: path.join(out, '19-liste.png') });
+  assert.match(await pp.locator('main').innerText(), /Ohne Audio 0/);
   await pp.getByText('Wie heißt du?').click();
   await pp.getByText('Hörbeispiel: Instagram @zazaca_turkuler').waitFor();
   if (out) await pp.screenshot({ path: path.join(out, '20-formular.png'), fullPage: true });

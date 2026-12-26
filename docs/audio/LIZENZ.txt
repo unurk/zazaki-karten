@@ -1,4 +1,4 @@
-Synthetische Stimmen (Ordner woche1)
+Synthetische Stimmen Woche 1 (docs/audio-woche1-1.js bis -4.js, MP3 als Data-URI)
 
 Erzeugt mit facebook/mms-tts-zza (Meta, Massively Multilingual Speech), Lizenz CC BY-NC 4.0:
 https://huggingface.co/facebook/mms-tts-zza

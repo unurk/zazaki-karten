@@ -180,6 +180,7 @@ function original(c) {
   }
   return voices.get(key);
 }
+const hasAudio = (c) => Boolean(c.audioKind) || audio.hasVoice(packVoice(c));
 /** Knopf, der Clips nacheinander abspielt; erneutes Antippen hält an. getClips liefert null, wenn nichts da ist. */
 function soundBtn(label, getClips, cls = '') {
   let on = false;
@@ -205,7 +206,7 @@ function voiceBox(c) {
   if (c.audioKind !== 'file') box.append(h('p', { class: 'muted small' }, VOICE_CREDIT));
   original(c).then((o) => {
     ready = o;
-    if (!o) box.replaceChildren(h('p', { class: 'muted small' }, navigator.onLine ? 'Die Stimme zu diesem Satz fehlt noch. Aufnehmen und anhören kannst du dich trotzdem.' : 'Die Stimme zu diesem Satz ist noch nicht geladen. Öffne die App einmal mit Internet.'));
+    if (!o) box.replaceChildren(h('p', { class: 'muted small' }, 'Die Stimme ließ sich nicht laden. Öffne die App einmal mit Internet. Aufnehmen kannst du dich trotzdem.'));
   });
   box.start = async () => { const o = await original(c); if (o && box.isConnected && !mic.recording()) audio.playAll([o.slow], {}).catch(() => {}); };
   return box;
@@ -424,7 +425,7 @@ function viewSpeak(arg) {
   const done = pack.filter((c) => spokenToday(c.id)).length;
   const row = (c) => { const ok = spokenToday(c.id); return h('li', {}, h('a', { class: 'item speak' + (ok ? ' done' : ''), href: '#/sprechen/' + c.id },
     h('span', { class: 'nr', 'aria-hidden': 'true' }, ok ? icon('check') : icon('mic')),
-    h('div', {}, h('div', { class: 'zz', lang: 'kiu' }, c.back), h('div', { class: 'muted small' }, c.front)),
+    h('div', {}, h('div', { class: 'zz', lang: 'kiu' }, c.back), h('div', { class: 'muted small' }, c.front, hasAudio(c) ? ' · Audio' : '')),
     h('span', { class: 'sr' }, ok ? 'heute geübt' : 'heute noch nicht geübt'))); };
   const fill = h('i');
   fill.style.width = (done / pack.length) * 100 + '%';
@@ -483,7 +484,7 @@ function viewCards(filter = 'alle') {
   const filters = [
     ['alle', 'Alle', () => true],
     ['offen', 'Unvollständig', (c) => !c.placeholder && C.missing(c).length],
-    ['ohne-audio', 'Ohne Audio', (c) => !c.placeholder && !c.audioKind],
+    ['ohne-audio', 'Ohne Audio', (c) => !c.placeholder && !hasAudio(c)],
     ['pausiert', 'Pausiert', (c) => c.paused],
   ];
   const active = filters.find((f) => f[0] === filter) || filters[0];
@@ -519,7 +520,7 @@ function cardRow(c) {
     c.back && h('div', { class: 'zz', lang: 'kiu' }, c.back),
     c.pron && h('div', { class: 'small', 'aria-label': 'Aussprache-Hilfe: ' + c.pron }, c.pron),
     h('div', { class: 'muted small' }, miss.length ? h('span', { class: 'tag warn' }, 'Fehlt: ' + miss.join(', ')) : status,
-      c.audioKind ? (c.audioKind === 'file' ? ' · Audiodatei' : ' · Audio-Link') : '', c.hear ? ' · Hör-Link' : ''));
+      c.audioKind ? (c.audioKind === 'file' ? ' · Audiodatei' : ' · Audio-Link') : hasAudio(c) ? ' · Audio' : '', c.hear ? ' · Hör-Link' : ''));
 }
 
 // ---------- Karte bearbeiten ----------
@@ -1029,7 +1030,6 @@ async function registerWorker() {
     const w = reg.installing;
     w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(w); });
   });
-  reg.active?.postMessage('stimmen'); // fehlende Stimmen nachladen, z. B. nach einem Start ohne Netz
   let had = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
 }

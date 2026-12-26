@@ -136,6 +136,12 @@ export async function playAll(clips, { state = () => {}, gap = 350 } = {}) {
 export const fromBuffer = (buf, mime, extra) => ({ kind: 'mem', url: URL.createObjectURL(new Blob([buf], { type: mime })), ...extra });
 export const free = (clip) => { if (current?.clip === clip) release(); URL.revokeObjectURL(clip.url); };
 
+/** Mitgelieferte Stimme aus audio-woche1-*.js (Data-URI), Schlüssel ist der Dateiname. */
+const embedded = (path) => globalThis.ZAZAKI_AUDIO_WOCHE1?.[path.split('/').pop()];
+export const hasVoice = (files) => Boolean(files && embedded(files.normal) && embedded(files.slow));
+/** Als Blob statt data:-Adresse, so bleibt die Sicherheitsregel (CSP) eng. */
+const decode = (uri) => Uint8Array.from(atob(uri.slice(uri.indexOf(',') + 1)), (ch) => ch.charCodeAt(0)).buffer;
+
 /** Original zum Nachsprechen: eigene Audiodatei der Karte, sonst die mitgelieferte Stimme (files).
  *  Liefert { normal, slow, synthetic }, oder null, wenn es keine Datei gibt. */
 export async function loadOriginal(card, files) {
@@ -147,6 +153,7 @@ export async function loadOriginal(card, files) {
   }
   if (!files) return null;
   const load = async (path) => {
+    if (embedded(path)) return decode(embedded(path));
     const r = await fetch(path);
     return r.ok ? r.arrayBuffer() : null;
   };

@@ -112,11 +112,20 @@ test('Stimme: feste Dateien je Satz, nur bei passendem Text', () => {
   assert.equal(packVoice({ back: 'Ma be xêr di!' }), null, 'andere Fassung, keine falsche Stimme');
   assert.equal(packVoice({ back: '' }), null);
 });
-test('Stimme: Service Worker speichert genau diese Dateien', () => {
-  const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
-  const list = new Function('self', sw + '; return { VOICES, FILES };')({ addEventListener() {} });
-  assert.deepEqual([...list.VOICES].sort(), PACK.cards.flatMap((c) => Object.values(packVoice(c))).sort());
-  for (const f of list.FILES) assert.ok(existsSync(new URL('../docs/' + f, import.meta.url)), f);
+test('Stimme: 20 eingebettete MP3, in index.html geladen und offline gespeichert', () => {
+  const read = (f) => readFileSync(new URL('../docs/' + f, import.meta.url), 'utf8');
+  const files = [1, 2, 3, 4].map((i) => `audio-woche1-${i}.js`), win = {};
+  for (const f of files) new Function('window', read(f))(win);
+  const names = PACK.cards.flatMap((c) => Object.values(packVoice(c))).map((p) => p.split('/').pop());
+  assert.deepEqual(Object.keys(win.ZAZAKI_AUDIO_WOCHE1).sort(), names.sort());
+  for (const [k, v] of Object.entries(win.ZAZAKI_AUDIO_WOCHE1)) {
+    assert.ok(v.startsWith('data:audio/mpeg;base64,'), k);
+    const b = Buffer.from(v.split(',')[1], 'base64');
+    assert.ok(b.length > 3000 && b.toString('latin1', 0, 3) === 'ID3', k);
+  }
+  const html = read('index.html'), sw = new Function('self', read('sw.js') + '; return FILES;')({ addEventListener() {} });
+  for (const f of files) assert.ok(html.indexOf(f) > 0 && html.indexOf(f) < html.indexOf('src="app.js"'), f);
+  for (const f of [...files, ...sw]) assert.ok(sw.includes(f) && existsSync(new URL('../docs/' + f, import.meta.url)), f);
 });
 const HINTS = [
   'xêr kennst du aus dem Türkischen: hayır (Gutes/Wohl).',
