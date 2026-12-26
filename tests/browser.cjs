@@ -235,6 +235,45 @@ function wav(seconds) { // leiser Testton
   assert.ok(took[0] > 450 && took[0] < 1100 && took[1] > took[0], 'Ausschnitt: ' + took);
   await live.close();
 
+  // Kartenpaket: laden, nichts doppelt, Lernstand und eigene Karten bleiben
+  const pctx = await browser.newContext({ ...phone, locale: 'de-DE' });
+  const pp = await pctx.newPage();
+  pp.setDefaultTimeout(5000);
+  pp.on('pageerror', (e) => problems.push(String(e)));
+  const deck = () => pp.evaluate(() => new Promise((res) => { const o = indexedDB.open('zazaki-karten'); o.onsuccess = () => { const q = o.result.transaction('cards').objectStore('cards').getAll(); q.onsuccess = () => { o.result.close(); res(q.result.filter((c) => !c.placeholder)); }; }; }));
+  await pp.goto(base);
+  const loadBtn = pp.getByRole('button', { name: 'Kartenpaket Woche 1 laden' });
+  await loadBtn.waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '14-paket.png') });
+  await loadBtn.dblclick();
+  await pp.getByText('10 Karten geladen.').waitFor();
+  assert.equal((await deck()).length, 10);
+  assert.equal(await loadBtn.count(), 0, 'Angebot verschwindet nach dem Laden');
+  assert.match(await pp.locator('main').innerText(), /2\s*neu/);
+  if (out) await pp.screenshot({ path: path.join(out, '15-paket-geladen.png') });
+  await pp.getByRole('link', { name: '8-Minuten-Morgenblock starten' }).click();
+  await pp.getByText('Ma be xêr di!').waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '16-paket-karte.png') });
+  await pp.getByRole('button', { name: 'Weiter' }).click();
+  await pp.getByRole('button', { name: 'Weiter' }).click();
+  await pp.getByRole('button', { name: 'Laut gesagt, umdrehen' }).click();
+  await pp.getByRole('button', { name: 'Leicht' }).click();
+  await pp.getByRole('button', { name: 'Beenden' }).click();
+  await pp.getByText('Fertig für jetzt').waitFor();
+  const learned = (await deck()).find((x) => x.front === 'Hallo!');
+  assert.equal(learned.stage, 2);
+  await pp.evaluate(() => { location.hash = '#/karten'; });
+  await pp.getByText('Wo wohnst du?').click();
+  await pp.getByRole('button', { name: 'Karte löschen' }).click();
+  await pp.locator('dialog').getByRole('button', { name: 'Karte löschen' }).click();
+  await pp.getByText('Karte gelöscht').waitFor();
+  await pp.evaluate(() => { location.hash = '#/mehr'; });
+  await pp.getByRole('button', { name: '1 fehlende Karte laden' }).click();
+  await pp.getByText('Alle 10 Karten sind in deinem Deck.').waitFor();
+  assert.equal((await deck()).length, 10);
+  assert.deepEqual((await deck()).find((x) => x.front === 'Hallo!'), learned, 'Lernstand bleibt');
+  await pctx.close();
+
   // Offline
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload();

@@ -2,6 +2,7 @@ import * as C from './core.js';
 import * as db from './db.js';
 import * as IO from './io.js';
 import * as audio from './audio.js';
+import { PACK, planPack } from './pack.js';
 
 // ---------- Zustand ----------
 const S = { cards: new Map(), reviews: [], days: new Map(), settings: { ...C.DEFAULT_SETTINGS }, meta: {} };
@@ -140,6 +141,31 @@ function notices() {
   return out;
 }
 
+// ---------- Kartenpaket ----------
+const PACK_KEY = 'paket-' + PACK.id;
+async function loadPack(button) {
+  button.disabled = true;
+  try {
+    await load(); // frischer Stand, falls die App noch woanders offen ist
+    const add = planPack(cards());
+    await db.write({ put: { cards: add, meta: [{ key: PACK_KEY, value: true }] } });
+    await load(); render();
+    navigator.storage?.persist?.().catch(() => {});
+    const had = PACK.cards.length - add.length;
+    toast(!add.length ? 'Alle Karten des Pakets sind schon da.'
+      : `${n(add.length, 'Karte', 'Karten')} geladen.${had ? ` ${had} ${had === 1 ? 'war' : 'waren'} schon da.` : ''}`);
+  } catch (e) { button.disabled = false; fail(e); }
+}
+function packBox(cls = '') {
+  const open = planPack(cards()).length, all = PACK.cards.length;
+  const label = S.meta[PACK_KEY] || open < all ? `${n(open, 'fehlende Karte', 'fehlende Karten')} laden` : `${PACK.title} laden`;
+  return [
+    h('p', { class: 'muted' }, `${all} Sätze zum Begrüßen und Kennenlernen. Quelle: ${PACK.source}.`),
+    open ? btn(label, (e) => loadPack(e.currentTarget), cls) : h('p', {}, `Alle ${all} Karten sind in deinem Deck.`),
+    open > 0 && h('p', { class: 'muted small' }, 'Deine eigenen Karten und dein Lernstand bleiben, wie sie sind.'),
+  ];
+}
+
 function viewToday() {
   const t = today(), list = cards();
   const own = list.filter((c) => !c.placeholder);
@@ -150,12 +176,15 @@ function viewToday() {
   const todays = S.reviews.filter((r) => r.day === t).length;
   const minutes = Math.round((S.days.get(t)?.seconds || 0) / 60);
 
+  const offer = !S.meta[PACK_KEY] && planPack(list).length > 0;
+  const pack = offer && h('div', { class: 'panel stack' }, h('h2', {}, PACK.title), packBox(own.length ? '' : 'primary'));
+
   let main;
   if (!own.length) {
     main = h('div', { class: 'panel stack' },
       h('h2', {}, 'Dein Deck ist noch leer'),
-      h('p', { class: 'muted' }, 'Trage deinen ersten Satz aus einer Quelle ein, die du besitzt oder die frei lizenziert ist. Die App bringt selbst keine Zazaki-Sätze mit.'),
-      h('a', { class: 'btn primary', href: '#/karte/neu' }, 'Erste Karte anlegen'));
+      h('p', { class: 'muted' }, 'Lade das Kartenpaket oder trage einen eigenen Satz ein, aus einer Quelle, die du besitzt oder die frei lizenziert ist.'),
+      h('a', { class: offer ? 'btn' : 'btn primary', href: '#/karte/neu' }, 'Erste Karte anlegen'));
   } else {
     const nothing = !due.length && !fresh;
     let line = '';
@@ -183,7 +212,7 @@ function viewToday() {
 
   return [
     h('header', {}, h('h1', {}, 'Heute'), h('p', { class: 'muted' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))),
-    h('div', { class: 'stack' }, notices(), main,
+    h('div', { class: 'stack' }, notices(), own.length ? [main, pack] : [pack, main],
       open > 0 && h('a', { class: 'link', href: '#/karten/offen' }, `${n(open, 'Karte ist', 'Karten sind')} noch unvollständig`)),
     h('section', { class: 'section stack' }, h('h2', {}, 'Diese Woche'), h('ul', { class: 'week' }, week),
       h('p', { class: 'muted small' }, `${n(learned.length, 'Lerntag', 'Lerntage')} insgesamt.`,
@@ -602,6 +631,7 @@ function viewMore() {
       stepper('blockMinutes', 'Länge des Morgenblocks', 'in Minuten', 2, 60),
       toggle('autoplay', 'Audiodateien von selbst abspielen', 'Links startest du immer selbst'),
       toggle('showStreak', 'Serie anzeigen'))),
+    h('section', { class: 'section stack' }, h('h2', {}, PACK.title), packBox()),
     h('section', { class: 'section stack' }, h('h2', {}, 'Eingabehilfe'),
       h('div', {}, h('label', { for: 's-chars' }, 'Sonderzeichen unter dem Zazaki-Feld'),
         h('input', { type: 'text', id: 's-chars', class: 'zz', value: S.settings.specialChars, autocapitalize: 'off', autocorrect: 'off', onchange: (e) => save('specialChars', e.target.value.normalize('NFC').slice(0, 80)) }),
@@ -618,7 +648,7 @@ function viewMore() {
       h('ul', {}, h('li', {}, 'Nochmal: zurück auf Stufe 0'), h('li', {}, 'Schwer: Stufe bleibt, mindestens 1'), h('li', {}, 'Gut: eine Stufe höher'), h('li', {}, 'Leicht: zwei Stufen höher')),
       h('p', { class: 'muted small' }, 'Neue Sätze lernst du erst kennen und wirst in derselben Runde abgefragt. Verpasste Tage werden nicht bestraft: Fällige Karten warten einfach.')),
     h('section', { class: 'section stack' }, h('h2', {}, 'Inhalte und Privatsphäre'),
-      h('p', { class: 'muted' }, 'Die App enthält keine Zazaki-Sätze und prüft keine Richtigkeit. Was du lernst, ist so verlässlich wie deine Quelle. Es gibt keine Konten, keine Tracker und keinen Server. Nur wenn du einen Audio-Link antippst, geht eine Anfrage an dessen Anbieter.')),
+      h('p', { class: 'muted' }, 'Die App bringt nur die Sätze aus dem Kartenpaket mit, jeweils mit Quelle, und prüft keine Richtigkeit. Was du lernst, ist so verlässlich wie deine Quelle. Es gibt keine Konten, keine Tracker und keinen Server. Nur wenn du einen Audio-Link antippst, geht eine Anfrage an dessen Anbieter.')),
   ];
 }
 

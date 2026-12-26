@@ -1,6 +1,6 @@
 # Zazaki-Karten: Anleitung
 
-Persönliche Satzkarten mit Wiederholungsplan, als Web-App für das iPhone. Kein Konto, kein Server, keine Tracker, keine Abhängigkeiten. Die App enthält **keine Zazaki-Sätze**, nur drei markierte Platzhalter, die du ersetzt.
+Persönliche Satzkarten mit Wiederholungsplan, als Web-App für das iPhone. Kein Konto, kein Server, keine Tracker, keine Abhängigkeiten. Zazaki-Sätze bringt sie nur im **Kartenpaket Woche 1** mit. Dazu kommen drei markierte Platzhalter, die du ersetzt.
 
 ## Auf das iPhone bringen
 
@@ -29,6 +29,10 @@ python3 -m http.server 8080 --directory docs
 ```
 
 Dann http://localhost:8080 öffnen. Ein iPhone im selben WLAN kann die App über die IP-Adresse des Computers zwar ansehen, aber ohne https nicht offline nutzen. Lege dort keine echten Karten an.
+
+## Kartenpaket Woche 1
+
+Unter „Heute“ auf „Kartenpaket Woche 1 laden“ tippen (später auch unter „Mehr“). Das legt 10 Sätze mit Quelle und Grammatikhinweis an. Karten, die es schon gibt, werden übersprungen; eigene Karten und Lernstand bleiben unverändert. Gelöschte Paketkarten lassen sich unter „Mehr“ wieder laden.
 
 ## Karten
 
@@ -67,7 +71,7 @@ Wer die App vom Home-Bildschirm löscht, löscht auch die Karten darin.
 
 ## Für Änderungen am Code
 
-`core.js` Planung und Statistik, `io.js` Import/Export, `db.js` Speicher, `audio.js` Wiedergabe, `app.js` Oberfläche, `sw.js` Offline-Betrieb. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst behalten installierte Geräte die alte Fassung.
+`core.js` Planung und Statistik, `io.js` Import/Export, `db.js` Speicher, `audio.js` Wiedergabe, `app.js` Oberfläche, `pack.js` Kartenpaket, `sw.js` Offline-Betrieb. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst behalten installierte Geräte die alte Fassung.
 
 ```bash
 npm test
