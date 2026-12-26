@@ -77,6 +77,16 @@ export function fillPack(cards, pack = PACK) {
   }
   return out;
 }
+/** Mitgelieferte Stimme zu einem Satz. Gilt nur, solange der Zazaki-Satz dem Paket entspricht. */
+export const VOICE_CREDIT = 'Synthetische Stimme: Meta MMS-TTS, CC BY-NC 4.0';
+const letters = (s) => clean(s).toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim(); // Satzzeichen hört man nicht
+export function packVoice(c, pack = PACK) {
+  const said = letters(c.back || '');
+  const i = pack.cards.findIndex((p) => letters(p.back) === said);
+  if (i < 0) return null;
+  const base = `audio/woche1/${String(i + 1).padStart(2, '0')}`;
+  return { normal: base + '.mp3', slow: base + '-langsam.mp3' };
+}
 export const isPackCard = (c, pack = PACK) => pack.cards.some((p) => p.id === c.id);
 export const isPackPron = (c, pack = PACK) => pack.cards.some((p) => c.pron && (p.pron === c.pron || CHANGED[p.id]?.pron === c.pron));
 

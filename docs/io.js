@@ -132,6 +132,7 @@ export function sanitizeSettings(raw) {
     newPerDay: Math.round(num(s.newPerDay, 0, 20, d.newPerDay)),
     newDaysPerWeek: Math.round(num(s.newDaysPerWeek, 0, 7, d.newDaysPerWeek)),
     blockMinutes: Math.round(num(s.blockMinutes, 2, 60, d.blockMinutes)),
+    speakMinutes: Math.round(num(s.speakMinutes, 2, 60, d.speakMinutes)),
     autoplay: typeof s.autoplay === 'boolean' ? s.autoplay : d.autoplay,
     showStreak: typeof s.showStreak === 'boolean' ? s.showStreak : d.showStreak,
     specialChars: typeof s.specialChars === 'string' ? s.specialChars.slice(0, 80) : d.specialChars,
@@ -182,7 +183,9 @@ export function parseJson(text) {
       .map((r) => ({ id: r.id, cardId: r.cardId, day: r.day, ts: num(r.ts, 0, 1e15, 0), rating: r.rating,
         stageBefore: Math.round(num(r.stageBefore, 0, MAX_STAGE, 0)) })),
     days: list(raw.days).filter((d) => d && isDay(d.day))
-      .map((d) => ({ day: d.day, seconds: num(d.seconds, 0, 86400, 0), cards: num(d.cards, 0, 1e5, 0) })),
+      .map((d) => ({ day: d.day, seconds: num(d.seconds, 0, 86400, 0), cards: num(d.cards, 0, 1e5, 0),
+        ...(num(d.speak, 1, 86400, 0) ? { speak: num(d.speak, 1, 86400, 0) } : {}),
+        ...(list(d.spoken).length ? { spoken: list(d.spoken).filter((x) => ID.test(x)).slice(0, 5000) } : {}) })),
     settings: sanitizeSettings(raw.settings),
   };
 }
@@ -199,3 +202,9 @@ export function planMerge(data, cards) {
   }
   return plan;
 }
+
+/** Tagesprotokolle zweier Geräte: jeweils der höhere Wert, geübte Sätze vereint. */
+export const mergeDay = (a, b = {}) => ({
+  day: a.day, seconds: Math.max(a.seconds, b.seconds || 0), cards: Math.max(a.cards, b.cards || 0),
+  speak: Math.max(a.speak || 0, b.speak || 0), spoken: [...new Set([...(a.spoken || []), ...(b.spoken || [])])],
+});

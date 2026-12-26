@@ -1,14 +1,9 @@
 // Durchlauf im echten Browser (iPhone-Format). Start: node tests/browser.cjs [Ordner für Bildschirmfotos]
 // Benötigt Playwright. „TEST-…“ sind technische Testtexte, kein Zazaki.
 const { chromium, devices } = require('playwright');
-const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert/strict');
-const root = path.join(__dirname, '../docs'), out = process.argv[2];
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const server = http.createServer((q, r) => {
-  const f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname).replace(/\/$/, '/index.html'));
-  if (!f.startsWith(root) || !fs.existsSync(f)) { r.writeHead(404).end(); return; }
-  r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }).end(fs.readFileSync(f));
-});
+const fs = require('fs'), path = require('path'), assert = require('assert/strict');
+const out = process.argv[2];
+const { serve } = require('./server.cjs');
 function wav(seconds) { // leiser Testton
   const n = 8000 * seconds, b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
@@ -17,8 +12,7 @@ function wav(seconds) { // leiser Testton
   return b;
 }
 (async () => {
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://localhost:${server.address().port}/`;
+  const { server, base } = await serve();
   const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const { defaultBrowserType, ...phone } = devices['iPhone 13'];
   const ctx = await browser.newContext({ ...phone, locale: 'de-DE', acceptDownloads: true });
@@ -67,7 +61,7 @@ function wav(seconds) { // leiser Testton
   await page.getByText('Zum Lernen fehlt noch: Quelle, Nutzungsrecht').waitFor();
   await go('#/heute');
   assert.match(await text(), /1 Karte ist noch unvollständig/);
-  assert.match(await text(), /0\s*neu/, 'ohne Quelle nicht im Lernen');
+  assert.match(await text(), /Heute keine neuen/, 'ohne Quelle nicht im Lernen');
   await go('#/karten');
   await page.getByText('Beispielsatz A').click();
   assert.equal(await page.getByLabel('Deutscher Satz').inputValue(), 'Beispielsatz A', 'Text erscheint beim Bearbeiten');
@@ -78,7 +72,7 @@ function wav(seconds) { // leiser Testton
   await page.getByLabel(/Grammatikhinweis/).fill('Testhinweis');
   await page.getByLabel(/^Aussprache-Hilfe/).fill('test-a je');
   await page.getByLabel(/^Hör-Link/).fill('http://example.org/v');
-  assert.equal(await page.getByRole('link', { name: 'Anhören (Video)' }).count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Echte Sprecher anhören' }).count(), 0);
   await tap('Speichern');
   await page.getByText('Hör-Link muss mit https:// beginnen').waitFor();
   await page.getByLabel(/^Hör-Link/).fill('https://example.org/v');
@@ -122,7 +116,7 @@ function wav(seconds) { // leiser Testton
   await go('#/heute');
   assert.match(await text(), /2\s*neu/);
   await shot('4-heute');
-  await page.getByRole('link', { name: '8-Minuten-Morgenblock starten' }).click();
+  await page.getByRole('link', { name: 'Neue Karten starten (8 Min.)' }).click();
   await page.getByText('Neuer Satz').waitFor();
   await shot('5-kennenlernen');
   await page.waitForTimeout(200);
@@ -150,24 +144,23 @@ function wav(seconds) { // leiser Testton
   await tap('Gut');
   await tap('Laut gesagt, umdrehen'); // A erneut
   await tap('Gut');
-  await page.getByText('Nachsprechen', { exact: true }).waitFor();
-  await shot('8-nachsprechen');
-  await page.clock.runFor(8 * 60 * 1000);
-  await tap('Nächster Satz');
-  await page.getByText('Fertig für jetzt').waitFor();
+  await page.getByText('Karten fertig').waitFor();
+  await shot('8-karten-fertig');
   assert.match(await text(), /3 Abrufe, davon 2 gewusst/);
-  await tap('Zur Übersicht'); await page.getByText('fällig', { exact: true }).waitFor();
+  await tap('Zur Übersicht'); await page.getByText('Wiederholen', { exact: true }).waitFor();
   let c = await card('Beispielsatz B');
   assert.deepEqual([c.stage, c.due], [1, '2026-03-03']);
   assert.equal(await count('reviews'), 3);
-  assert.match(await text(), /0\s*fällig\s*0\s*neu/);
+  assert.match(await text(), /2 von 3/);
+  assert.match(await text(), /nichts fällig[\s\S]*2 Sätze gelernt[\s\S]*0 von 2 Sätzen geübt/);
+  await page.getByRole('link', { name: 'Nachsprechen starten (12 Min.)' }).waitFor();
 
   // Nächster Tag: 2 fällig, 1 neu; Zeitlimit unterbricht ohne Verlust
   await page.clock.setSystemTime(new Date('2026-03-03T07:00:00'));
   await page.reload();
-  await page.getByText('fällig', { exact: true }).waitFor();
-  assert.match(await text(), /2\s*fällig\s*1\s*neu/);
-  await page.getByRole('link', { name: '8-Minuten-Morgenblock starten' }).click();
+  await page.getByText('Wiederholen', { exact: true }).waitFor();
+  assert.match(await text(), /2 fällig[\s\S]*1 neu/);
+  await page.getByRole('link', { name: 'Wiederholen starten (8 Min.)' }).click();
   await page.getByText('Sag den Satz laut').waitFor();
   await page.clock.runFor(8 * 60 * 1000 + 2000);
   await tap('Laut gesagt, umdrehen');
@@ -178,7 +171,7 @@ function wav(seconds) { // leiser Testton
   await tap('Laut gesagt, umdrehen');
   await tap('Nochmal');
   await tap('Beenden');
-  await tap('Zur Übersicht'); await page.getByText('fällig', { exact: true }).waitFor();
+  await tap('Zur Übersicht'); await page.getByText('Wiederholen', { exact: true }).waitFor();
   assert.match(await text(), /Abrufquote 50 %/);
   assert.match(await text(), /Aktuelle Serie: 2 Lerntage/);
   await shot('10-heute-fortschritt');
@@ -260,7 +253,7 @@ function wav(seconds) { // leiser Testton
   assert.equal(await loadBtn.count(), 0, 'Angebot verschwindet nach dem Laden');
   assert.match(await pp.locator('main').innerText(), /2\s*neu/);
   if (out) await pp.screenshot({ path: path.join(out, '15-paket-geladen.png') });
-  await pp.getByRole('link', { name: '8-Minuten-Morgenblock starten' }).click();
+  await pp.getByRole('link', { name: 'Neue Karten starten (8 Min.)' }).click();
   await pp.getByText('Ma ve xêr di!').waitFor();
   await pp.getByText('Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme').waitFor();
   await pp.getByText('mah ve ch-jär di').waitFor();
@@ -271,7 +264,7 @@ function wav(seconds) { // leiser Testton
   assert.ok(!(await pp.locator('main').innerText()).includes('ch-jär'), 'Vorderseite verrät die Aussprache nicht');
   await pp.getByRole('button', { name: 'Laut gesagt, umdrehen' }).click();
   await pp.getByText('mah ve ch-jär di').waitFor();
-  const hear = pp.getByRole('link', { name: 'Anhören (Video)' });
+  const hear = pp.getByRole('link', { name: 'Echte Sprecher anhören' });
   assert.deepEqual([await hear.getAttribute('href'), await hear.getAttribute('target'), await hear.getAttribute('rel')], ['https://www.instagram.com/reel/DW4Gi0Hss-q/', '_blank', 'noopener noreferrer']);
   await pp.getByText('Hörbeispiel: Instagram @zazacrashkurs').waitFor();
   if (out) await pp.screenshot({ path: path.join(out, '17-aussprache.png'), fullPage: true });
@@ -281,7 +274,7 @@ function wav(seconds) { // leiser Testton
   if (out) await pp.screenshot({ path: path.join(out, '18-legende.png'), fullPage: true });
   await pp.getByRole('button', { name: 'Leicht' }).click();
   await pp.getByRole('button', { name: 'Beenden' }).click();
-  await pp.getByText('Fertig für jetzt').waitFor();
+  await pp.getByText('Karten fertig').waitFor();
   const learned = (await deck()).find((x) => x.front === 'Hallo!');
   assert.equal(learned.stage, 2);
   await pp.evaluate(() => { location.hash = '#/karten'; });
@@ -293,7 +286,7 @@ function wav(seconds) { // leiser Testton
   await pp.getByRole('link', { name: 'Abbrechen' }).click();
   await pp.getByText('Wo wohnst du?').click();
   await pp.getByRole('button', { name: 'Karte löschen' }).waitFor();
-  assert.equal(await pp.getByRole('link', { name: 'Anhören (Video)' }).count(), 0, 'Karte 9 ohne Link');
+  assert.equal(await pp.getByRole('link', { name: 'Echte Sprecher anhören' }).count(), 0, 'Karte 9 ohne Link');
   await pp.getByRole('button', { name: 'Karte löschen' }).click();
   await pp.locator('dialog').getByRole('button', { name: 'Karte löschen' }).click();
   await pp.getByText('Karte gelöscht').waitFor();

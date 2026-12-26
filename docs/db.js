@@ -1,12 +1,13 @@
 // Dünne Schicht über IndexedDB. Alle Daten bleiben auf dem Gerät.
-const STORES = { cards: 'id', audio: 'id', reviews: 'id', days: 'day', meta: 'key' };
+// Version 2: „takes“ (eigene Sprachaufnahmen, eine je Karte). Vorhandene Daten bleiben unberührt.
+const STORES = { cards: 'id', audio: 'id', reviews: 'id', days: 'day', meta: 'key', takes: 'cardId' };
 let db;
 
 export function open() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open('zazaki-karten', 1);
+    const req = indexedDB.open('zazaki-karten', 2);
     req.onupgradeneeded = () => {
-      for (const [name, keyPath] of Object.entries(STORES)) req.result.createObjectStore(name, { keyPath });
+      for (const [name, keyPath] of Object.entries(STORES)) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath });
     };
     req.onsuccess = () => {
       db = req.result;

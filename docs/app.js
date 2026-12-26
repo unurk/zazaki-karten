@@ -2,7 +2,8 @@ import * as C from './core.js';
 import * as db from './db.js';
 import * as IO from './io.js';
 import * as audio from './audio.js';
-import { PACK, LEGEND, planPack, fillPack, isPackCard, isPackPron, hearInfo } from './pack.js';
+import * as mic from './record.js';
+import { PACK, LEGEND, planPack, fillPack, isPackCard, isPackPron, packVoice, VOICE_CREDIT, hearInfo } from './pack.js';
 
 // ---------- Zustand ----------
 const S = { cards: new Map(), reviews: [], days: new Map(), settings: { ...C.DEFAULT_SETTINGS }, meta: {} };
@@ -25,11 +26,12 @@ async function load() {
 }
 const setMeta = (key, value) => { S.meta[key] = value; return db.write({ put: { meta: [{ key, value }] } }); };
 
-/** Entfernt Audiodateien, auf die keine Karte mehr verweist. */
+/** Entfernt Audiodateien und Aufnahmen, zu denen es keine Karte mehr gibt. Paketsätze lassen sich auch ohne Karte üben. */
 async function sweepAudio() {
   const used = new Set(cards().map((c) => c.audioId));
   const orphan = (await db.keys('audio')).filter((k) => !used.has(k));
-  if (orphan.length) await db.write({ del: { audio: orphan } });
+  const takes = (await db.keys('takes')).filter((k) => !S.cards.has(k) && !PACK.cards.some((p) => p.id === k));
+  if (orphan.length || takes.length) await db.write({ del: { audio: orphan, takes } });
 }
 
 // ---------- Kleine Helfer ----------
@@ -50,6 +52,9 @@ function icon(name) {
   const paths = {
     play: 'M8 5.5v13a.8.8 0 0 0 1.2.7l10.3-6.5a.8.8 0 0 0 0-1.4L9.2 4.8a.8.8 0 0 0-1.2.7z',
     pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
+    mic: 'M12 3a3.2 3.2 0 0 0-3.2 3.2v5.3a3.2 3.2 0 0 0 6.4 0V6.2A3.2 3.2 0 0 0 12 3zM5.7 10.8a.9.9 0 0 0-.9.9 7.2 7.2 0 0 0 6.3 7.1V21h1.8v-2.2a7.2 7.2 0 0 0 6.3-7.1.9.9 0 0 0-1.8 0 5.400 5.400 0 0 1-10.8 0 .9.9 0 0 0-.9-.9z',
+    stop: 'M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z',
+    check: 'M9.5 17.3 4.7 12.5l1.5-1.5 3.3 3.3 8.3-8.3 1.5 1.5z',
   };
   const t = document.createElement('template');
   t.innerHTML = `<svg viewBox="0 0 24 24" class="solid" aria-hidden="true"><path d="${paths[name]}"/></svg>`;
@@ -156,10 +161,123 @@ const pronLabel = (c) => (isPackPron(c) ? 'Aussprache-Hilfe nach Keskin-Alphabet
 const pronBox = (c) => c.pron && h('div', { class: 'pron' }, h('p', { class: 'muted small' }, pronLabel(c)), h('p', { class: 'pre say' }, c.pron),
   h('details', {}, h('summary', { class: 'link' }, 'Zeichen und Anhören'), legend(), h('p', { class: 'muted small' }, LISTEN)));
 
-/** Hör-Link: öffnet außerhalb der App, wird nie vorab geladen oder eingebettet. */
+/** Hör-Link: nachrangig, öffnet außerhalb der App, wird nie vorab geladen oder eingebettet. */
 const hearBox = (url) => url && h('div', { class: 'hear' },
-  h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => { if (!navigator.onLine) { e.preventDefault(); toast('Hör-Links brauchen Internet.'); } } }, icon('play'), 'Anhören (Video)'),
+  h('a', { class: 'link', href: url, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => { if (!navigator.onLine) { e.preventDefault(); toast('Dafür brauchst du Internet.'); } } }, 'Echte Sprecher anhören'),
   h('p', { class: 'muted small' }, hearInfo(url)));
+
+// ---------- Stimme und eigene Aufnahme ----------
+const voices = new Map(); // Karte + Quelle → Promise mit den Clips, damit iOS beim Antippen sofort abspielt
+function original(c) {
+  const files = packVoice(c);
+  const key = c.audioKind === 'file' ? [c.id, c.audioId, c.audioStart, c.audioEnd].join('|') : files?.normal;
+  if (!key) return Promise.resolve(null);
+  if (!voices.has(key)) {
+    const p = audio.loadOriginal(c, files).catch(() => null);
+    voices.set(key, p);
+    p.then((o) => { if (!o) voices.delete(key); }); // fehlende Datei beim nächsten Mal neu versuchen
+  }
+  return voices.get(key);
+}
+/** Knopf, der Clips nacheinander abspielt; erneutes Antippen hält an. getClips liefert null, wenn nichts da ist. */
+function soundBtn(label, getClips, cls = '') {
+  let on = false;
+  const b = h('button', { type: 'button', class: 'btn ' + cls, onclick: () => {
+    if (on) { audio.pause(); return; }
+    if (mic.recording()) return;
+    const go = (clips) => clips && audio.playAll(clips, { state }).catch((e) => { console.warn('Wiedergabe:', e.name, e.message); toast('Das lässt sich gerade nicht abspielen. Tippe noch einmal.'); });
+    const clips = getClips();
+    if (clips instanceof Promise) clips.then((x) => { if (b.isConnected) go(x); }); else go(clips);
+  } }, icon('play'), h('span', {}, label));
+  const state = (v) => { on = v; b.firstChild.replaceWith(icon(v ? 'pause' : 'play')); b.classList.toggle('on', v); };
+  return b;
+}
+/** „Anhören“ (langsam) und „Originaltempo“. */
+function voiceBox(c) {
+  if (c.audioKind !== 'file' && !packVoice(c)) return null;
+  let ready = null;
+  const box = h('div', { class: 'voice' });
+  const clips = (k) => () => (ready ? [ready[k]] : original(c).then((o) => o && [o[k]]));
+  const slow = soundBtn('Anhören', clips('slow'), 'tint'), normal = soundBtn('Originaltempo', clips('normal'));
+  slow.setAttribute('aria-label', 'Anhören, langsam');
+  box.append(h('div', { class: 'two' }, slow, normal));
+  if (c.audioKind !== 'file') box.append(h('p', { class: 'muted small' }, VOICE_CREDIT));
+  original(c).then((o) => {
+    ready = o;
+    if (!o) box.replaceChildren(h('p', { class: 'muted small' }, navigator.onLine ? 'Die Stimme zu diesem Satz fehlt noch. Aufnehmen und anhören kannst du dich trotzdem.' : 'Die Stimme zu diesem Satz ist noch nicht geladen. Öffne die App einmal mit Internet.'));
+  });
+  box.start = async () => { const o = await original(c); if (o && box.isConnected && !mic.recording()) audio.playAll([o.slow], {}).catch(() => {}); };
+  return box;
+}
+
+const spokenToday = (id) => Boolean(S.days.get(today())?.spoken?.includes(id));
+async function markSpoken(id) {
+  if (spokenToday(id)) return;
+  const day = today(), rec = { day, seconds: 0, cards: 0, ...S.days.get(day) };
+  rec.spoken = [...(rec.spoken || []), id];
+  S.days.set(day, rec);
+  await db.write({ put: { days: [rec] } });
+}
+/** Aufnehmen, anhören, vergleichen, wiederholen, löschen. Die Aufnahme bleibt auf dem Gerät. */
+function recordBox(c, onSpoken = () => {}) {
+  const box = h('div', { class: 'rec' }), msg = h('p', { class: 'note', role: 'status', hidden: true });
+  let take = null, orig = null, ticker = 0;
+  const say = (t) => { msg.textContent = t; msg.hidden = !t; };
+  const load = (rec) => { if (take) audio.free(take); take = rec ? audio.fromBuffer(rec.buf, rec.mime) : null; };
+  const spoken = () => markSpoken(c.id).then(onSpoken).catch(fail);
+  const micBtn = (label, cls) => h('button', { type: 'button', class: 'btn ' + cls, onclick: record }, icon('mic'), h('span', {}, label));
+
+  function idle() {
+    clearInterval(ticker);
+    box.replaceChildren(...(take ? [
+      h('div', { class: 'two' }, soundBtn('Meine Aufnahme', () => [take]), micBtn('Neu aufnehmen', '')),
+      orig && soundBtn('Vergleich: Original → Ich', () => [orig.normal, take], 'tint'),
+      h('button', { type: 'button', class: 'link', onclick: () => remove().catch(fail) }, 'Aufnahme löschen'),
+    ] : [micBtn('Nachsprechen aufnehmen', '')]).filter(Boolean), msg);
+  }
+  async function record(e) {
+    e.currentTarget.disabled = true;
+    say('');
+    audio.stop();
+    try {
+      if (!(await mic.start(done))) return;
+    } catch (err) {
+      console.warn('Mikrofon:', err.name, err.message);
+      idle();
+      say(mic.explain(err));
+      msg.append(h('button', { type: 'button', class: 'link', onclick: () => { say('Gut gemacht. Der Satz zählt für heute als geübt.'); spoken(); } }, 'Ohne Aufnahme laut nachgesprochen'));
+      return;
+    }
+    if (!box.isConnected) { mic.cancel(); return; }
+    const from = Date.now(), time = h('span', { class: 'time' }, '0:00');
+    ticker = setInterval(() => { time.textContent = C.formatTime(Math.floor((Date.now() - from) / 1000)); if (!box.isConnected) clearInterval(ticker); }, 250);
+    const stop = h('button', { type: 'button', class: 'btn live', onclick: () => mic.stop() }, icon('stop'), h('span', {}, 'Aufnahme stoppen'), time);
+    box.replaceChildren(stop, h('p', { class: 'muted small' }, 'Sprich jetzt. Die Aufnahme bleibt auf diesem Gerät.'), msg);
+    stop.focus();
+  }
+  async function done(blob) {
+    clearInterval(ticker);
+    try {
+      if (!blob.size) { idle(); say('Es wurde nichts aufgenommen. Versuche es noch einmal.'); return; }
+      const rec = { cardId: c.id, mime: blob.type, buf: await blob.arrayBuffer(), createdAt: Date.now() };
+      load(rec);
+      idle();
+      spoken();
+      await db.write({ put: { takes: [rec] } });
+    } catch (e) { idle(); say(e?.name === 'QuotaExceededError' ? 'Der Speicher ist voll. Du kannst die Aufnahme jetzt anhören, sie wird aber nicht behalten.' : 'Die Aufnahme ließ sich nicht speichern.'); }
+  }
+  async function remove() {
+    audio.stop();
+    await db.write({ del: { takes: [c.id] } });
+    load(null);
+    idle();
+    say('Aufnahme gelöscht.');
+  }
+  idle();
+  original(c).then((o) => { orig = o; if (o && take && !mic.recording()) idle(); });
+  db.get('takes', c.id).then((rec) => { if (rec && !take && !mic.recording()) { load(rec); idle(); } }).catch(console.error);
+  return box;
+}
 
 // ---------- Kartenpaket ----------
 const PACK_KEY = 'paket-' + PACK.id;
@@ -186,12 +304,35 @@ function packBox(cls = '') {
   ];
 }
 
+/** Tagesablauf: 8 Minuten für Schritt 1 und 2, 12 Minuten für Schritt 3 (beides einstellbar). */
+function dayPanel(steps, restLine, soFar) {
+  const { review, intro, speak } = steps, a = S.settings.blockMinutes, b = S.settings.speakMinutes;
+  const first = { open: review.open + intro.open, done: review.done + intro.done };
+  const share = (s) => (s.complete ?? !s.open) ? 1 : s.done / (s.done + s.open);
+  const doneSteps = [review, intro, speak].filter((s) => s.complete).length;
+  const part = (minutes, value) => { const i = h('i'), box = h('div', {}, i); box.style.flexGrow = minutes; i.style.width = value * 100 + '%'; return box; };
+  const row = (nr, title, s, text) => h('li', { class: s.complete ? 'done' : '' },
+    h('span', { class: 'nr', 'aria-hidden': 'true' }, s.complete ? icon('check') : nr), h('div', {}, h('strong', {}, title), h('div', { class: 'muted small' }, text)),
+    s.complete && h('span', { class: 'sr' }, 'erledigt'));
+  const all = doneSteps === 3, none = !review.total && !intro.total && !speak.total;
+  return h('div', { class: 'panel stack' },
+    h('div', { class: 'row between' }, h('h2', {}, all ? (none ? 'Heute ist nichts fällig' : 'Für heute ist alles erledigt') : `Dein Tag: ${a} + ${b} Minuten`), h('span', { class: 'muted small' }, `${doneSteps} von 3`)),
+    h('div', { class: 'day', role: 'img', 'aria-label': `${doneSteps} von 3 Schritten erledigt` }, part(a, share(first)), part(b, share(speak))),
+    h('ol', { class: 'steps' },
+      row(1, 'Wiederholen', review, review.total ? (review.open ? `${review.open} fällig` : `${n(review.done, 'Karte', 'Karten')} wiederholt`) : 'Heute ist nichts fällig'),
+      row(2, 'Neue Karten', intro, intro.total ? (intro.open ? `${intro.open} neu` : `${n(intro.done, 'Satz', 'Sätze')} gelernt`) : 'Heute keine neuen'),
+      row(3, 'Anhören & Nachsprechen', speak, speak.total ? `${speak.done} von ${n(speak.total, 'Satz', 'Sätzen')} geübt` : 'Sobald du die ersten Sätze gelernt hast')),
+    restLine && h('p', { class: 'muted small' }, restLine),
+    first.open > 0 ? h('a', { class: 'btn primary', href: '#/lernen/block' }, review.open ? `Wiederholen starten (${a} Min.)` : `Neue Karten starten (${a} Min.)`)
+      : speak.total > 0 && h('a', { class: speak.complete ? 'btn' : 'btn primary', href: '#/sprechen/heute' }, speak.complete ? 'Noch einmal nachsprechen' : `Nachsprechen starten (${b} Min.)`),
+    first.open > 0 && h('a', { class: 'btn', href: '#/lernen/frei' }, 'Ohne Zeitlimit lernen'),
+    soFar && h('p', { class: 'muted small' }, soFar));
+}
+
 function viewToday() {
   const t = today(), list = cards();
   const own = list.filter((c) => !c.placeholder);
-  const due = C.dueCards(list, t), budget = C.newBudget(list, S.settings, t);
-  const waiting = C.waitingCards(list), fresh = Math.min(budget.count, waiting.length);
-  const canListen = C.listenCards(list).length > 0;
+  const budget = C.newBudget(list, S.settings, t), waiting = C.waitingCards(list);
   const open = own.filter((c) => C.missing(c).length).length;
   const todays = S.reviews.filter((r) => r.day === t).length;
   const minutes = Math.round((S.days.get(t)?.seconds || 0) / 60);
@@ -206,22 +347,12 @@ function viewToday() {
       h('p', { class: 'muted' }, 'Lade das Kartenpaket oder trage einen eigenen Satz ein, aus einer Quelle, die du besitzt oder die frei lizenziert ist.'),
       h('a', { class: offer ? 'btn' : 'btn primary', href: '#/karte/neu' }, 'Erste Karte anlegen'));
   } else {
-    const nothing = !due.length && !fresh;
-    let line = '';
-    if (nothing) line = todays ? 'Für heute ist alles erledigt.' : 'Heute ist nichts fällig.';
-    else if (budget.restDay && waiting.length) line = `Diese Woche gab es schon an ${n(budget.daysUsed, 'Tag', 'Tagen')} neue Karten. Heute wiederholst du nur.`;
-    main = h('div', { class: 'panel stack' },
-      h('div', { class: 'counts' },
-        h('div', {}, h('strong', {}, due.length), h('span', { class: 'muted' }, 'fällig')),
-        h('div', {}, h('strong', {}, fresh), h('span', { class: 'muted' }, 'neu'))),
-      line && h('p', { class: 'muted' }, line),
-      (!nothing || canListen) && h('a', { class: 'btn primary', href: '#/lernen/block' },
-        nothing ? 'Hören und nachsprechen' : `${S.settings.blockMinutes}-Minuten-Morgenblock starten`),
-      !nothing && h('a', { class: 'btn', href: '#/lernen/frei' }, 'Ohne Zeitlimit lernen'),
-      (todays > 0 || minutes > 0) && h('p', { class: 'muted small' }, `Heute bisher: ${n(todays, 'Abruf', 'Abrufe')}, ${minutes < 1 ? 'unter 1 Minute' : n(minutes, 'Minute', 'Minuten')}`));
+    main = dayPanel(C.daySteps(list, S.reviews, S.settings, t, S.days.get(t)),
+      budget.restDay && waiting.length > 0 && `Diese Woche gab es schon an ${n(budget.daysUsed, 'Tag', 'Tagen')} neue Karten. Heute wiederholst du nur.`,
+      (todays > 0 || minutes > 0) && `Heute bisher: ${n(todays, 'Abruf', 'Abrufe')}, ${minutes < 1 ? 'unter 1 Minute' : n(minutes, 'Minute', 'Minuten')}`);
   }
 
-  const learned = [...S.days.values()].filter((d) => d.cards > 0).map((d) => d.day);
+  const learned = [...S.days.values()].filter((d) => d.cards > 0 || d.spoken?.length).map((d) => d.day);
   const set = new Set(learned), mon = C.weekStart(t);
   const week = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((name, i) => {
     const d = C.addDays(mon, i), done = set.has(d);
@@ -246,6 +377,101 @@ function viewToday() {
         return [h('span', {}, g.label, h('small', {}, g.hint)), h('div', { class: 'track' }, fill), h('b', {}, g.n)];
       }))),
   ];
+}
+
+// ---------- Sprechen ----------
+/** Alle Paketsätze (in der Fassung des Nutzers, falls geladen), danach eigene vollständige Karten. */
+function speakList() {
+  const list = cards(), text = (c) => C.fold(c.back);
+  const pack = PACK.cards.map((p) => S.cards.get(p.id) || list.find((c) => text(c) === text(p)) || p);
+  const ids = new Set(pack.map((c) => c.id));
+  return { pack, own: list.filter((c) => !ids.has(c.id) && C.isLearnable(c)).sort((a, b) => a.createdAt - b.createdAt) };
+}
+let practice = null; // { timer, unsaved } misst die Sprechzeit
+function savePractice() {
+  if (!practice?.unsaved) return;
+  const day = today(), rec = { day, seconds: 0, cards: 0, ...S.days.get(day) };
+  rec.seconds += practice.unsaved;
+  rec.speak = (rec.speak || 0) + practice.unsaved;
+  practice.unsaved = 0;
+  S.days.set(day, rec);
+  db.write({ put: { days: [rec] } }).catch(console.error);
+}
+function endPractice() {
+  if (!practice) return;
+  clearInterval(practice.timer);
+  savePractice();
+  practice = null;
+}
+function startPractice(tick = () => {}) {
+  practice = { unsaved: 0, timer: setInterval(() => { if (!document.hidden) { practice.unsaved++; tick(); } }, 1000) };
+}
+
+function viewSpeak(arg) {
+  const { pack, own } = speakList();
+  if (arg === 'heute') return speakRound();
+  if (arg) {
+    const all = [...pack, ...own], i = all.findIndex((c) => c.id === arg);
+    if (i < 0) { location.replace('#/sprechen'); return []; }
+    startPractice();
+    const next = all[i + 1];
+    return [h('div', { class: 'session' },
+      h('div', { class: 'row between' }, h('a', { class: 'link', href: '#/sprechen' }, 'Alle Sätze'), h('span', { class: 'muted small' }, `Satz ${i + 1} von ${all.length}`)),
+      speakFace(all[i]),
+      next ? h('a', { class: 'btn primary', href: '#/sprechen/' + next.id }, 'Nächster Satz') : h('a', { class: 'btn primary', href: '#/sprechen' }, 'Fertig'))];
+  }
+  const done = pack.filter((c) => spokenToday(c.id)).length;
+  const row = (c) => { const ok = spokenToday(c.id); return h('li', {}, h('a', { class: 'item speak' + (ok ? ' done' : ''), href: '#/sprechen/' + c.id },
+    h('span', { class: 'nr', 'aria-hidden': 'true' }, ok ? icon('check') : icon('mic')),
+    h('div', {}, h('div', { class: 'zz', lang: 'kiu' }, c.back), h('div', { class: 'muted small' }, c.front)),
+    h('span', { class: 'sr' }, ok ? 'heute geübt' : 'heute noch nicht geübt'))); };
+  const fill = h('i');
+  fill.style.width = (done / pack.length) * 100 + '%';
+  return [
+    h('header', {}, h('h1', {}, 'Sprechen'), h('p', { class: 'muted' }, 'Anhören, nachsprechen, vergleichen. Deine Aufnahmen bleiben auf diesem Gerät.')),
+    h('div', { class: 'stack' },
+      h('p', {}, h('strong', {}, `Heute geübt: ${done} von ${pack.length}`)), h('div', { class: 'meter', role: 'presentation' }, fill),
+      h('ul', { class: 'list' }, pack.map(row)),
+      own.length > 0 && [h('h2', {}, 'Eigene Karten'), h('ul', { class: 'list' }, own.map(row))].flat()),
+  ];
+}
+function speakFace(c, onSpoken) {
+  const mark = h('p', { class: 'small' });
+  const draw = () => { mark.replaceChildren(spokenToday(c.id) ? h('span', { class: 'tag ok' }, 'Heute geübt') : h('span', { class: 'tag' }, 'Heute noch nicht geübt')); onSpoken?.(); };
+  const clip = c.audioKind === 'link' && clipOf(c);
+  draw();
+  return h('div', { class: 'face' }, zazaki(c), de(c, 'minor'), pronBox(c), voiceBox(c), clip && player(() => clip), recordBox(c, draw), mark, hearBox(c.hear));
+}
+/** Schritt 3 des Tages: ein Satz nach dem anderen, noch nicht geübte zuerst. */
+function speakRound() {
+  const set = C.speakCards(cards(), S.settings, today());
+  if (!set.length) { location.replace('#/sprechen'); return []; }
+  const limit = S.settings.speakMinutes * 60;
+  const root = h('div', { class: 'session' }), info = h('span', { class: 'muted small' }), fill = h('i'), body = h('div', { class: 'session-body' });
+  let queue = [], elapsed = 0, free = false, seen = 0;
+  const open = () => set.filter((c) => !spokenToday(c.id));
+  startPractice(() => { elapsed++; fill.style.width = Math.min(100, (elapsed / limit) * 100) + '%'; });
+  root.append(h('div', { class: 'row between' }, h('a', { class: 'link', href: '#/heute' }, 'Beenden'), info), h('div', { class: 'meter', role: 'presentation' }, fill), body);
+  const put = (...kids) => { audio.stop(); mic.cancel(); body.replaceChildren(...kids); scrollTo(0, 0); };
+  const next = () => {
+    const over = elapsed >= limit && !free;
+    if (!queue.length || over) {
+      const left = open().length;
+      info.textContent = '';
+      savePractice();
+      put(h('div', { class: 'face' }, h('h1', {}, over && left ? `${S.settings.speakMinutes} Minuten sind um` : left ? 'Runde fertig' : 'Alle Sätze nachgesprochen'),
+        h('p', { class: 'muted' }, left ? `${set.length - left} von ${set.length} Sätzen sind heute geübt.${over ? ' Der Rest hat Zeit.' : ' Bei den übrigen fehlt noch eine Aufnahme.'}` : `Heute geübt: ${n(set.length, 'Satz', 'Sätze')}.`)),
+      h('div', { class: 'stack' }, btn('Zur Übersicht', () => location.replace('#/heute'), 'primary'), btn('Noch eine Runde', () => { free = true; begin(); })));
+      return;
+    }
+    const c = queue.shift();
+    seen++;
+    info.textContent = `Satz ${seen} von ${seen + queue.length}`;
+    put(speakFace(c), btn(queue.length ? 'Nächster Satz' : 'Fertig', next, 'primary'));
+  };
+  const begin = () => { queue = open().length ? open() : [...set]; seen = 0; next(); };
+  begin();
+  return [root];
 }
 
 // ---------- Kartenliste ----------
@@ -424,9 +650,9 @@ function viewEdit(id) {
     location.replace('#/karten');
   }
   async function remove() {
-    if (!(await confirmBox('Karte löschen?', 'Satz, Audio und Lernverlauf dieser Karte werden entfernt. Das lässt sich nicht rückgängig machen.', 'Karte löschen', 'danger'))) return;
+    if (!(await confirmBox('Karte löschen?', 'Satz, Audio, Aufnahme und Lernverlauf dieser Karte werden entfernt. Das lässt sich nicht rückgängig machen.', 'Karte löschen', 'danger'))) return;
     const gone = S.reviews.filter((r) => r.cardId === old.id).map((r) => r.id);
-    await db.write({ del: { cards: [old.id], reviews: gone } });
+    await db.write({ del: { cards: [old.id], reviews: gone, takes: [old.id] } });
     S.cards.delete(old.id);
     S.reviews = S.reviews.filter((r) => r.cardId !== old.id);
     guard = null;
@@ -461,6 +687,7 @@ function viewEdit(id) {
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Nutzungsrecht'), rights,
         h('p', { class: 'muted small hint' }, 'Nur eigene, rechtmäßig erworbene oder frei lizenzierte Quellen. Kopiere nichts aus anderen Lern-Apps.')),
       field('grammar', 'Grammatikhinweis (optional)', grammar)),
+    !isNew && !old.placeholder && old.back && h('section', { class: 'section stack' }, h('h2', {}, 'Sprechen'), voiceBox(old), recordBox(old)),
     !isNew && !old.placeholder && h('section', { class: 'section stack' }, h('h2', {}, 'Lernstand'), progress,
       h('div', { class: 'row between' }, h('label', { for: 'f-paused' }, 'Karte pausieren'), paused)),
     !isNew && h('div', { class: 'section' }, btn(old.placeholder ? 'Platzhalter löschen' : 'Karte löschen', () => remove().catch(fail), 'danger')),
@@ -476,7 +703,7 @@ function viewSession(mode) {
   session = {
     limit: mode === 'block' ? S.settings.blockMinutes * 60 : 0,
     queue: [...C.dueCards(list, t).map((c) => ({ id: c.id, step: 'recall' })), ...fresh.map((c) => ({ id: c.id, step: 'intro' }))],
-    elapsed: 0, unsaved: 0, recalls: 0, known: 0, listened: 0, listen: null, undo: null, item: null,
+    elapsed: 0, unsaved: 0, recalls: 0, known: 0, undo: null, item: null,
   };
   const s = session;
   s.root = h('div', { class: 'session' });
@@ -494,7 +721,7 @@ function viewSession(mode) {
   advance();
   return [s.root];
 }
-const show = (...kids) => { session.body.replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); };
+const show = (...kids) => { mic.cancel(); session.body.replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); };
 
 /** Tagesprotokoll fortschreiben (Lernzeit und Aktivität). */
 function dayRecord(add) {
@@ -533,10 +760,6 @@ function advance() {
     if (s.item.step === 'intro') showIntro(c); else showFront(c);
     return;
   }
-  if (s.limit) {
-    const pool = C.listenCards(cards());
-    if (pool.length) { showListen(pool); return; }
-  }
   finish();
 }
 
@@ -547,15 +770,17 @@ const extras = (c) => [
   c.grammar && h('div', {}, h('p', { class: 'small muted' }, 'Grammatik'), h('p', { class: 'pre' }, c.grammar)),
   h('p', { class: 'muted small' }, 'Quelle: ' + c.source),
 ];
-/** Dateien dürfen von selbst starten, Links nie. */
-const autoplay = (c, p) => { if (p && S.settings.autoplay && c.audioKind === 'file') p.start(); };
+/** Eigene Audiodatei oder Link der Karte (p), sonst die mitgelieferte Stimme; dazu immer der Aufnahme-Knopf. */
+const sound = (c, p) => { const v = c.audioKind === 'file' ? null : voiceBox(c); return { v, kids: [v, p, recordBox(c), hearBox(c.hear)] }; };
+/** Dateien und mitgelieferte Stimme dürfen von selbst starten, Links nie. */
+const autoplay = (c, p, v) => { if (S.settings.autoplay) (c.audioKind === 'file' ? p : v)?.start(); };
 
 function showIntro(c) {
   const clip = clipOf(c), p = clip && player(() => clip);
   audio.prepare(clip).catch(fail);
-  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), pronBox(c), hearBox(c.hear), p, extras(c)),
+  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), pronBox(c), sound(c, p).kids, extras(c)),
     h('div', { class: 'stack' },
-      h('p', { class: 'muted small' }, clip ? 'Hör zu und sprich den Satz dreimal laut nach. Gleich wirst du abgefragt.' : 'Lies den Satz dreimal laut. Gleich wirst du abgefragt.'),
+      h('p', { class: 'muted small' }, clip || packVoice(c) ? 'Hör zu und sprich den Satz dreimal laut nach. Gleich wirst du abgefragt.' : 'Lies den Satz dreimal laut. Gleich wirst du abgefragt.'),
       btn('Weiter', async () => {
         const next = { ...c, introducedOn: today(), due: today(), stage: 0, updatedAt: Date.now() };
         try { await db.write({ put: { cards: [next] } }); } catch (e) { fail(e); return; }
@@ -569,17 +794,18 @@ function showIntro(c) {
 function showFront(c) {
   const clip = clipOf(c);
   audio.prepare(clip).catch(fail);
+  original(c); // schon laden, damit nach dem Umdrehen sofort Ton da ist
   show(h('div', { class: 'face' }, de(c), h('p', { class: 'muted' }, 'Sag den Satz laut auf Zazaki.')),
     btn('Laut gesagt, umdrehen', () => showBack(c, clip), 'primary'));
 }
 function showBack(c, clip) {
-  const p = clip && player(() => clip);
+  const p = clip && player(() => clip), snd = sound(c, p);
   const rate = (rating, label) => h('button', { type: 'button', onclick: (e) => { e.currentTarget.parentElement.inert = true; answer(c, rating).catch(fail); } },
     label, h('small', {}, C.intervalLabel(C.nextStage(c.stage, rating))));
-  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), pronBox(c), hearBox(c.hear), p, extras(c)),
+  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), pronBox(c), snd.kids, extras(c)),
     h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Wie gut kam der Satz? Darunter steht, wann er wiederkommt.'),
       h('div', { class: 'rates' }, rate('again', 'Nochmal'), rate('hard', 'Schwer'), rate('good', 'Gut'), rate('easy', 'Leicht'))));
-  autoplay(c, p);
+  autoplay(c, p, snd.v);
 }
 
 async function answer(c, rating) {
@@ -610,38 +836,23 @@ async function undo() {
   advance();
 }
 
-/** Restzeit des Blocks: bekannte Sätze hören und nachsprechen. Ändert keine Termine. */
-function showListen(pool) {
-  const s = session;
-  s.listen ??= { i: 0 };
-  const c = pool[s.listen.i % pool.length];
-  const clip = clipOf(c), p = player(() => clip);
-  s.info.textContent = 'Nachsprechen';
-  s.undoBtn.hidden = !s.undo;
-  const ready = audio.prepare(clip).catch(fail);
-  show(h('div', { class: 'face' }, zazaki(c), pronBox(c), de(c, 'minor'), hearBox(c.hear), p, c.audioKind === 'link' && openLink(c.audioUrl, 'Audio-Link im Browser öffnen')),
-    h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Alle Karten sind durch. Bis der Block endet, hörst du bekannte Sätze und sprichst sie laut nach. Das ändert keine Termine.'),
-      btn('Nächster Satz', async () => {
-        s.listen.i++; s.listened++; s.undo = null;
-        try { await db.write({ put: { days: [dayRecord(1)] } }); } catch (e) { fail(e); }
-        if (session === s) advance();
-      }, 'primary')));
-  if (s.listen.i > 0) ready.then(() => { if (session === s && p.isConnected) autoplay(c, p); });
-}
-
 function finish() {
   const s = session;
   if (!s) return;
   audio.stop();
-  const { recalls, known, listened, elapsed } = s;
+  const { recalls, known, elapsed } = s;
   endSession();
-  if (!recalls && !listened) { location.replace('#/heute'); return; }
+  mic.cancel();
+  if (!recalls) { location.replace('#/heute'); return; }
   const min = Math.round(elapsed / 60);
-  $main.replaceChildren(h('div', { class: 'session' }, h('div', { class: 'face' }, h('h1', {}, 'Fertig für jetzt'),
-    recalls > 0 && h('p', {}, `${n(recalls, 'Abruf', 'Abrufe')}, davon ${known} gewusst.`),
-    listened > 0 && h('p', {}, `${n(listened, 'Satz', 'Sätze')} nachgesprochen.`),
+  const { speak } = C.daySteps(cards(), S.reviews, S.settings, today(), S.days.get(today()));
+  const more = speak.total > 0 && !speak.complete;
+  $main.replaceChildren(h('div', { class: 'session' }, h('div', { class: 'face' }, h('h1', {}, 'Karten fertig'),
+    h('p', {}, `${n(recalls, 'Abruf', 'Abrufe')}, davon ${known} gewusst.`),
     h('p', { class: 'muted' }, min < 1 ? 'Unter einer Minute gelernt.' : `${n(min, 'Minute', 'Minuten')} gelernt.`)),
-    btn('Zur Übersicht', () => location.replace('#/heute'), 'primary')));
+    h('div', { class: 'stack' }, more && h('p', { class: 'muted small' }, `Als Nächstes: Schritt 3, ${S.settings.speakMinutes} Minuten anhören und nachsprechen.`),
+      more && btn('Weiter: Anhören & Nachsprechen', () => location.replace('#/sprechen/heute'), 'primary'),
+      btn('Zur Übersicht', () => location.replace('#/heute'), more ? '' : 'primary'))));
 }
 
 // ---------- Mehr: Einstellungen, Daten, Erklärung ----------
@@ -664,8 +875,9 @@ function viewMore() {
     h('section', { class: 'section stack' }, h('h2', {}, 'Lernen'), h('ul', { class: 'list' },
       stepper('newPerDay', 'Neue Karten pro Tag', '', 0, 20),
       stepper('newDaysPerWeek', 'Tage mit neuen Karten', 'pro Woche, Tage frei wählbar', 0, 7),
-      stepper('blockMinutes', 'Länge des Morgenblocks', 'in Minuten', 2, 60),
-      toggle('autoplay', 'Audiodateien von selbst abspielen', 'Links startest du immer selbst'),
+      stepper('blockMinutes', 'Wiederholen und neue Karten', 'in Minuten, Schritt 1 und 2', 2, 60),
+      stepper('speakMinutes', 'Anhören und Nachsprechen', 'in Minuten, Schritt 3', 2, 60),
+      toggle('autoplay', 'Beim Umdrehen von selbst vorlesen', 'Links startest du immer selbst'),
       toggle('showStreak', 'Serie anzeigen'))),
     h('section', { class: 'section stack' }, h('h2', {}, PACK.title), packBox()),
     h('section', { class: 'section stack' }, h('h2', {}, 'Aussprache-Zeichen'),
@@ -677,6 +889,7 @@ function viewMore() {
     h('section', { class: 'section stack' }, h('h2', {}, 'Deine Daten'),
       h('p', { class: 'muted' }, 'Alles liegt nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind auch die Karten weg. Sichere deshalb regelmäßig.'),
       btn('Vollständig sichern (JSON)', exportJson, 'primary'), btn('Texte exportieren (CSV)', exportCsv), btn('Importieren (JSON oder CSV)', () => file.click()), file,
+      h('p', { class: 'muted small' }, 'Deine Sprachaufnahmen sind in der Sicherung nicht enthalten.'),
       h('p', { class: 'muted small' }, S.meta.lastExport ? `Letzte Sicherung: ${new Date(S.meta.lastExport).toLocaleDateString('de-DE')}` : 'Noch keine Sicherung erstellt.'), usage,
       btn('Alle Daten löschen', () => wipe().catch(fail), 'danger')),
     h('section', { class: 'section stack' }, h('h2', {}, 'So plant die App'),
@@ -686,7 +899,9 @@ function viewMore() {
       h('ul', {}, h('li', {}, 'Nochmal: zurück auf Stufe 0'), h('li', {}, 'Schwer: Stufe bleibt, mindestens 1'), h('li', {}, 'Gut: eine Stufe höher'), h('li', {}, 'Leicht: zwei Stufen höher')),
       h('p', { class: 'muted small' }, 'Neue Sätze lernst du erst kennen und wirst in derselben Runde abgefragt. Verpasste Tage werden nicht bestraft: Fällige Karten warten einfach.')),
     h('section', { class: 'section stack' }, h('h2', {}, 'Inhalte und Privatsphäre'),
-      h('p', { class: 'muted' }, 'Die App bringt nur die Sätze aus dem Kartenpaket mit, jeweils mit Quelle, und prüft keine Richtigkeit. Was du lernst, ist so verlässlich wie deine Quelle. Es gibt keine Konten, keine Tracker und keinen Server. Nur wenn du einen Audio- oder Hör-Link antippst, geht eine Anfrage an dessen Anbieter, bei den Hörbeispielen des Kartenpakets an Instagram.')),
+      h('p', { class: 'muted' }, 'Die App bringt nur die Sätze aus dem Kartenpaket mit, jeweils mit Quelle, und prüft keine Richtigkeit. Was du lernst, ist so verlässlich wie deine Quelle. Es gibt keine Konten, keine Tracker und keinen Server. Nur wenn du einen Audio- oder Hör-Link antippst, geht eine Anfrage an dessen Anbieter, bei den Hörbeispielen des Kartenpakets an Instagram.'),
+      h('p', { class: 'muted' }, 'Deine Aufnahmen werden nur in diesem Browser gespeichert und nie hochgeladen. Je Satz bleibt die letzte.'),
+      h('p', { class: 'muted' }, `${VOICE_CREDIT} (facebook/mms-tts-zza). Eine Computerstimme, keine Muttersprachlerin: Betonung und Laute können abweichen. Im Zweifel gelten echte Sprecher.`)),
   ];
 }
 
@@ -754,14 +969,14 @@ async function importJson(data) {
     const audioIds = new Set(put.map((c) => c.audioId));
     const known = new Set([...S.cards.keys(), ...put.map((c) => c.id)]);
     await db.write({ put: { cards: put, audio: data.audio.filter((a) => audioIds.has(a.id)), reviews: data.reviews.filter((r) => known.has(r.cardId)),
-      days: data.days.map((d) => { const o = S.days.get(d.day); return { day: d.day, seconds: Math.max(d.seconds, o?.seconds || 0), cards: Math.max(d.cards, o?.cards || 0) }; }) } });
+      days: data.days.map((d) => { const o = S.days.get(d.day); return IO.mergeDay(d, o); }) } });
   } else return;
   await load(); await sweepAudio(); render();
   toast('Sicherung eingespielt.');
 }
 async function wipe() {
-  if (!(await confirmBox('Alle Daten löschen?', 'Karten, Audio, Verlauf und Einstellungen verschwinden von diesem Gerät. Ohne Sicherung sind sie verloren.', 'Alles löschen', 'danger'))) return;
-  await db.write({ clear: ['cards', 'audio', 'reviews', 'days', 'meta'], put: { meta: [{ key: 'seeded', value: true }] } });
+  if (!(await confirmBox('Alle Daten löschen?', 'Karten, Audio, Aufnahmen, Verlauf und Einstellungen verschwinden von diesem Gerät. Ohne Sicherung sind sie verloren.', 'Alles löschen', 'danger'))) return;
+  await db.write({ clear: ['cards', 'audio', 'reviews', 'days', 'meta', 'takes'], put: { meta: [{ key: 'seeded', value: true }] } });
   await load(); render();
   toast('Alles gelöscht.');
 }
@@ -769,16 +984,18 @@ async function wipe() {
 // ---------- Navigation ----------
 let shown = '';
 const parse = () => { const [, view = 'heute', arg] = (location.hash || '#/heute').split('/'); return { view, arg }; };
-const views = { heute: viewToday, karten: viewCards, karte: viewEdit, mehr: viewMore, lernen: viewSession };
+const views = { heute: viewToday, karten: viewCards, karte: viewEdit, sprechen: viewSpeak, mehr: viewMore, lernen: viewSession };
 
 function render() {
   const { view, arg } = parse();
   endSession();
+  endPractice();
+  mic.cancel();
   audio.stop();
   guard = null;
   shown = location.hash;
   const tab = view === 'karte' ? 'karten' : view;
-  document.body.classList.toggle('full', view === 'lernen' || view === 'karte');
+  document.body.classList.toggle('full', view === 'lernen' || view === 'karte' || (view === 'sprechen' && Boolean(arg)));
   for (const a of document.querySelectorAll('#tabs a')) { if (a.hash === '#/' + tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   const nodes = (views[view] || viewToday)(arg);
   // Eine Lernrunde ohne Karten beendet sich schon beim Aufbau selbst.
@@ -808,6 +1025,7 @@ async function registerWorker() {
     const w = reg.installing;
     w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(w); });
   });
+  reg.active?.postMessage('stimmen'); // fehlende Stimmen nachladen, z. B. nach einem Start ohne Netz
   let had = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) location.reload(); had = true; });
 }
@@ -828,7 +1046,8 @@ async function boot() {
   }
   addEventListener('hashchange', () => onHash());
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (session?.unsaved) db.write({ put: { days: [dayRecord(0)] } }).catch(console.error); }
+    if (document.hidden) mic.stop(); // Anruf oder App-Wechsel: das bisher Gesprochene behalten
+    if (document.hidden) { savePractice(); if (session?.unsaved) db.write({ put: { days: [dayRecord(0)] } }).catch(console.error); }
     else if (parse().view === 'heute') render(); // neuer Tag, neue Karten
   });
   render();

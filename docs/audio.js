@@ -11,8 +11,12 @@ el.preload = 'auto';
 let current = null; // { key, url, start, end }
 let ticker = 0;
 let onState = () => {};
+let onEnd = null; // nur bei natürlichem Ende, nicht bei Pause
+let turn = 0;
 
 function release() {
+  turn++;
+  onEnd = null;
   clearInterval(ticker);
   el.pause();
   if (current?.blob) URL.revokeObjectURL(current.url);
@@ -21,7 +25,7 @@ function release() {
   onState(false);
 }
 export const stop = () => release();
-export const pause = () => { clearInterval(ticker); el.pause(); onState(false); };
+export const pause = () => { turn++; onEnd = null; clearInterval(ticker); el.pause(); onState(false); };
 
 /** Datei vorab laden, damit sie beim Umdrehen sofort startet. Links werden hier bewusst nicht geladen. */
 export async function prepare(clip) {
@@ -42,12 +46,15 @@ function setSource(clip, url, blob) {
 }
 
 /** Spielt den vorbereiteten Clip. Muss direkt aus einem Antippen heraus aufgerufen werden (iOS). */
-export function play(clip, { rate = 1, state = () => {} } = {}) {
+export function play(clip, { rate = clip.rate || 1, state = () => {}, end = null } = {}) {
+  turn++;
   onState(false);
   onState = state;
-  if (clip.kind === 'link' && current?.clip !== clip) { release(); onState = state; setSource(clip, clip.url, false); }
+  if (clip.kind !== 'file' && current?.clip !== clip) { onState = () => {}; release(); onState = state; setSource(clip, clip.url, false); }
+  onEnd = end;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* nur Safari */ } // auch bei Stummschalter
   if (current?.clip === clip && current.loading) { // sehr schnell getippt: Laden abwarten
-    return current.loading.then(() => { if (current?.clip === clip && current.url) return play(clip, { rate, state }); });
+    return current.loading.then(() => { if (current?.clip === clip && current.url) return play(clip, { rate, state, end }); });
   }
   if (!current?.url) return Promise.reject(new Error('Audio nicht bereit'));
   const start = clip.start || 0;
@@ -64,7 +71,7 @@ export function play(clip, { rate = 1, state = () => {} } = {}) {
   }
   clearInterval(ticker);
   ticker = setInterval(() => {
-    if (el.ended || (clip.end && el.currentTime >= clip.end)) pause();
+    if (el.ended || (clip.end && el.currentTime >= clip.end)) { onEnd?.(); pause(); }
   }, 40);
   onState(true);
   return el.play().catch((e) => {
@@ -108,4 +115,42 @@ export async function readFile(file) {
     id = [...hash.slice(0, 16)].map((x) => x.toString(16).padStart(2, '0')).join('');
   }
   return { id, name: file.name.normalize('NFC'), mime, buf };
+}
+
+/** Spielt Clips nacheinander, z. B. Original und eigene Aufnahme. Alle müssen schon im Speicher liegen (kind 'mem'). */
+export async function playAll(clips, { state = () => {}, gap = 350 } = {}) {
+  state(true);
+  try {
+    for (const [i, clip] of clips.entries()) {
+      const ended = await new Promise((res, rej) => {
+        play(clip, { state: (on) => { if (!on) setTimeout(() => res(false)); }, end: () => res(true) }).catch(rej);
+      });
+      if (!ended) return;
+      const mine = turn;
+      if (i < clips.length - 1) await new Promise((r) => setTimeout(r, gap));
+      if (mine !== turn) return;
+    }
+  } finally { state(false); }
+}
+
+export const fromBuffer = (buf, mime, extra) => ({ kind: 'mem', url: URL.createObjectURL(new Blob([buf], { type: mime })), ...extra });
+export const free = (clip) => { if (current?.clip === clip) release(); URL.revokeObjectURL(clip.url); };
+
+/** Original zum Nachsprechen: eigene Audiodatei der Karte, sonst die mitgelieferte Stimme (files).
+ *  Liefert { normal, slow, synthetic }, oder null, wenn es keine Datei gibt. */
+export async function loadOriginal(card, files) {
+  if (card.audioKind === 'file') {
+    const rec = await db.get('audio', card.audioId);
+    if (!rec) return null;
+    const cut = { start: card.audioStart, end: card.audioEnd };
+    return { normal: fromBuffer(rec.buf, rec.mime, cut), slow: fromBuffer(rec.buf, rec.mime, { ...cut, rate: 0.75 }), synthetic: false };
+  }
+  if (!files) return null;
+  const load = async (path) => {
+    const r = await fetch(path);
+    return r.ok ? r.arrayBuffer() : null;
+  };
+  const [normal, slow] = await Promise.all([load(files.normal), load(files.slow)]);
+  if (!normal) return null;
+  return { normal: fromBuffer(normal, 'audio/mpeg'), slow: slow ? fromBuffer(slow, 'audio/mpeg') : fromBuffer(normal, 'audio/mpeg', { rate: 0.75 }), synthetic: true };
 }

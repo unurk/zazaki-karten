@@ -52,8 +52,6 @@ svg.solid { fill: currentColor; stroke: none; }
 .panel { background: var(--surface); border-radius: 18px; padding: 20px; }
 .note { background: var(--note); color: var(--note-ink); border-radius: 14px; padding: 14px 16px; font-size: 15px; line-height: 1.4; }
 .note .link { color: inherit; text-decoration: underline; }
-.counts { display: flex; gap: 28px; }
-.counts strong { display: block; font-size: 42px; line-height: 1; font-weight: 650; letter-spacing: -.02em; }
 
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; font-size: 13px; color: var(--muted); padding: 0; list-style: none; }
 .week i { display: block; width: 26px; height: 26px; margin: 0 auto 5px; border-radius: 50%; background: var(--sunken); }
@@ -140,3 +138,24 @@ summary.link { display: list-item; }
 .legend dd { margin: 0; }
 .hear p { margin-top: 6px; }
 .field .hear { margin-top: 8px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.btn.tint { background: var(--tint); }
+.voice .btn, .rec .btn { width: 100%; padding-left: 10px; padding-right: 10px; line-height: 1.2; }
+.voice p, .hear p { margin-top: 6px; }
+.rec { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
+.rec > .link { align-self: center; }
+.rec .note .link { display: block; margin-top: 4px; text-align: left; }
+.btn.live { background: var(--danger); color: var(--bg); }
+.live .time { font-variant-numeric: tabular-nums; }
+.tag.ok { background: var(--tint); }
+.meter i.fill, .stack > .meter i { transition: none; }
+.day { display: flex; gap: 4px; }
+.day div { flex: 1 1 0; height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.day i { display: block; height: 100%; background: var(--accent); }
+.steps { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.steps li { display: flex; align-items: center; gap: 14px; position: relative; }
+.nr { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--sunken); font-weight: 650; }
+.nr svg { width: 18px; height: 18px; }
+.done > .nr { background: var(--accent); color: var(--on-accent); }
+.item.speak { display: flex; align-items: center; gap: 14px; position: relative; }
+.item.speak > div { min-width: 0; }

@@ -71,3 +71,22 @@ test('Zeiten und Links', () => {
   assert.equal(C.safeUrl('http://a.de/x.mp3'), null);
   assert.equal(C.safeUrl(' https://a.de/x.mp3 '), 'https://a.de/x.mp3');
 });
+
+test('Tagesablauf: drei Schritte, Fortschritt je Tag', () => {
+  const T = '2026-03-05', c = (id, f) => card({ id, ...f });
+  const old = c('a', { introducedOn: '2026-03-01', due: T, stage: 1 }), later = c('b', { introducedOn: '2026-03-01', due: '2026-03-09', stage: 3 });
+  const list = [old, later, c('n1', { createdAt: 1 }), c('n2', { createdAt: 2 }), c('n3', { createdAt: 3 })];
+  let d = C.daySteps(list, [], S, T);
+  assert.deepEqual([d.review.open, d.review.done, d.intro.open, d.intro.done], [1, 0, 2, 0], 'höchstens 2 neue');
+  assert.deepEqual(C.speakCards(list, S, T).map((x) => x.id), ['a', 'b', 'n1', 'n2']);
+  assert.deepEqual([d.speak.total, d.speak.complete], [4, false]);
+  // Karte a gewusst, n1 kennengelernt aber noch offen, n2 gelernt
+  Object.assign(old, { due: '2026-03-08', stage: 2 });
+  Object.assign(list[2], { introducedOn: T, due: T }); Object.assign(list[3], { introducedOn: T, due: '2026-03-06', stage: 1 });
+  d = C.daySteps(list, [{ cardId: 'a', day: T }, { cardId: 'n2', day: T }, { cardId: 'b', day: '2026-03-02' }], S, T, { spoken: ['a'], speak: 60 });
+  assert.deepEqual([d.review.done, d.review.complete, d.intro.open, d.intro.done, d.intro.complete], [1, true, 1, 1, false]);
+  assert.deepEqual([d.speak.done, d.speak.total, d.speak.complete], [1, 4, false], 'gleiche Sätze wie am Morgen');
+  assert.equal(C.daySteps(list, [], S, T, { spoken: ['a'], speak: 12 * 60 }).speak.complete, true, '12 Minuten genügen');
+  assert.equal(C.daySteps(list, [], S, T, { spoken: [], speak: 12 * 60 }).speak.complete, false, 'nur offen lassen zählt nicht');
+  assert.equal(C.daySteps([], [], S, T).speak.complete, true);
+});

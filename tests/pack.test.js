@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
 import fs from 'node:fs';
 import { newCard, isLearnable } from '../docs/core.js';
-import { PACK, planPack, fillPack, isPackPron, hearInfo } from '../docs/pack.js';
+import { PACK, planPack, fillPack, isPackPron, hearInfo, packVoice } from '../docs/pack.js';
 import * as IO from '../docs/io.js';
 
 test('Paket: 10 vollständige Karten ohne Audio, eindeutige IDs, Reihenfolge bleibt', () => {
@@ -27,7 +28,7 @@ test('Paket: Sicherung mit Lernstand gewinnt gegen frisch geladene Karten', () =
 });
 test('Offline-Liste enthält alle App-Dateien', () => {
   const sw = fs.readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
-  for (const f of fs.readdirSync(new URL('../docs/', import.meta.url))) if (f !== 'sw.js' && f !== '.nojekyll') assert.ok(sw.includes(`'${f}'`), f);
+  for (const f of fs.readdirSync(new URL('../docs/', import.meta.url))) if (!['sw.js', '.nojekyll', 'audio'].includes(f)) assert.ok(sw.includes(`'${f}'`), f);
 });
 test('Aussprache: geladene Paketkarten werden ergänzt, Lernstand und eigene Angaben bleiben', () => {
   const strip = ({ pron, hear, ...c }) => c;
@@ -101,4 +102,19 @@ test('Korrektur be/ve: eigene Änderungen gewinnen, alte Sicherung wird angehobe
   const json = (cards) => IO.parseJson(IO.toJson({ cards, reviews: [], days: [], settings: {}, audio: [] })).cards;
   assert.equal(fillPack(json([a]))[0].back, 'Ma ve xêr di!');
   assert.equal(json(fillPack([a]))[0].rev, 2);
+});
+test('Stimme: feste Dateien je Satz, nur bei passendem Text', () => {
+  const v = PACK.cards.map((c) => packVoice(c));
+  assert.deepEqual(v[0], { normal: 'audio/woche1/01.mp3', slow: 'audio/woche1/01-langsam.mp3' });
+  assert.equal(v[9].slow, 'audio/woche1/10-langsam.mp3');
+  assert.equal(new Set(v.map((x) => x.normal)).size, 10);
+  assert.ok(packVoice({ back: 'ma ve xêr di' }), 'Satzzeichen und Großschreibung sind egal');
+  assert.equal(packVoice({ back: 'Ma be xêr di!' }), null, 'andere Fassung, keine falsche Stimme');
+  assert.equal(packVoice({ back: '' }), null);
+});
+test('Stimme: Service Worker speichert genau diese Dateien', () => {
+  const sw = readFileSync(new URL('../docs/sw.js', import.meta.url), 'utf8');
+  const list = new Function('self', sw + '; return { VOICES, FILES };')({ addEventListener() {} });
+  assert.deepEqual([...list.VOICES].sort(), PACK.cards.flatMap((c) => Object.values(packVoice(c))).sort());
+  for (const f of list.FILES) assert.ok(existsSync(new URL('../docs/' + f, import.meta.url)), f);
 });

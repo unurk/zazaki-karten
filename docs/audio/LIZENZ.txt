@@ -1,0 +1,9 @@
+Synthetische Stimmen (Ordner woche1)
+
+Erzeugt mit facebook/mms-tts-zza (Meta, Massively Multilingual Speech), Lizenz CC BY-NC 4.0:
+https://huggingface.co/facebook/mms-tts-zza
+https://creativecommons.org/licenses/by-nc/4.0/deed.de
+ONNX-Fassung: https://huggingface.co/willwade/mms-tts-multilingual-models-onnx (Ordner zza)
+
+Bearbeitung: Ausgabe in MP3 gewandelt, "-langsam" auf 75 % Tempo gedehnt.
+Nur nicht-kommerzielle Nutzung mit Namensnennung. Keine Aufnahmen echter Personen.

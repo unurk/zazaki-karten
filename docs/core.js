@@ -9,7 +9,8 @@ export const REST_DAYS = 2; // so viele Pausentage am Stück unterbrechen die Se
 export const DEFAULT_SETTINGS = {
   newPerDay: 2,
   newDaysPerWeek: 5,
-  blockMinutes: 8,
+  blockMinutes: 8, // Schritt 1 und 2: Wiederholen und neue Karten
+  speakMinutes: 12, // Schritt 3: Anhören und Nachsprechen
   autoplay: true,
   showStreak: true,
   specialChars: 'ç ê ğ ı î ş û ü',
@@ -93,9 +94,28 @@ export function newBudget(cards, settings, today) {
 export const waitingCards = (cards) =>
   cards.filter((c) => isLearnable(c) && !c.introducedOn).sort((a, b) => a.createdAt - b.createdAt);
 
-/** Karten zum Hören und Nachsprechen: bekannte Karten mit Audio, wackelige zuerst. */
-export const listenCards = (cards) =>
-  cards.filter((c) => isLearnable(c) && c.introducedOn && c.audioKind).sort((a, b) => a.stage - b.stage);
+// ---------- Tagesablauf ----------
+/** Sätze für das heutige Nachsprechen: alle begonnenen, wackelige zuerst; am ersten Tag die ersten neuen. */
+export function speakCards(cards, settings, today) {
+  const known = cards.filter((c) => isLearnable(c) && c.introducedOn).sort((a, b) => a.stage - b.stage || a.createdAt - b.createdAt);
+  return [...known, ...waitingCards(cards).slice(0, newBudget(cards, settings, today).count)];
+}
+/** Die drei Schritte des Tages mit Fortschritt. `complete` heißt: nichts mehr offen. */
+export function daySteps(cards, reviews, settings, today, rec = {}) {
+  const seen = new Set(reviews.filter((r) => r.day === today).map((r) => r.cardId));
+  const ready = cards.filter((c) => isLearnable(c) && c.introducedOn);
+  const step = (open, done, more = {}) => ({ open, done, total: open + done, complete: open === 0, ...more });
+  const later = (c) => c.due > today;
+  const old = ready.filter((c) => c.introducedOn < today), fresh = ready.filter((c) => c.introducedOn === today);
+  const review = step(old.filter((c) => !later(c)).length, old.filter((c) => later(c) && seen.has(c.id)).length);
+  const waiting = Math.min(newBudget(cards, settings, today).count, waitingCards(cards).length);
+  const intro = step(fresh.filter((c) => !later(c)).length + waiting, fresh.filter(later).length);
+  const set = speakCards(cards, settings, today), spoken = new Set(rec.spoken || []);
+  const done = set.filter((c) => spoken.has(c.id)).length;
+  const speak = step(set.length - done, done);
+  speak.complete = set.length === 0 || done === set.length || (done > 0 && (rec.speak || 0) >= settings.speakMinutes * 60);
+  return { review, intro, speak };
+}
 
 // ---------- Fortschritt ----------
 /** Abrufquote: Anteil gewusster Wiederholungen an einem späteren Tag. Kennenlernen zählt nicht. */

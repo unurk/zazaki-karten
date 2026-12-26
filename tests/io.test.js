@@ -75,3 +75,10 @@ test('Ungültige Audio-Ausschnitte werden verworfen, der Satz bleibt', () => {
   const j = IO.parseJson(JSON.stringify({ format: IO.FORMAT, version: 1, cards: [{ id: 'a', front: 'A', audioStart: 5, audioEnd: 2 }] }));
   assert.deepEqual([j.cards[0].audioStart, j.cards[0].audioEnd], [null, null]);
 });
+test('Sprechübungen: in der Sicherung, beim Zusammenführen vereint', () => {
+  const day = { day: '2026-03-05', seconds: 90, cards: 2, speak: 60, spoken: ['a', 'b'] };
+  const back = IO.parseJson(IO.toJson({ cards: [], reviews: [], days: [day], settings: {}, audio: [] })).days[0];
+  assert.deepEqual(back, day);
+  assert.deepEqual(IO.mergeDay(day, { day: day.day, seconds: 100, cards: 1, spoken: ['b', 'c'] }), { day: day.day, seconds: 100, cards: 2, speak: 60, spoken: ['a', 'b', 'c'] });
+  assert.equal(IO.mergeDay({ day: day.day, seconds: 1, cards: 0 }).seconds, 1);
+});
