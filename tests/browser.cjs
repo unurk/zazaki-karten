@@ -76,6 +76,7 @@ function wav(seconds) { // leiser Testton
   await page.getByLabel('Quelle', { exact: true }).fill('Testquelle, S. 1');
   await tap('Besitze ich rechtmäßig');
   await page.getByLabel(/Grammatikhinweis/).fill('Testhinweis');
+  await page.getByLabel(/^Aussprache-Hilfe/).fill('test-a je');
   await shot('3-karte-bearbeiten');
   if (out) await page.screenshot({ path: path.join(out, '3b-karte-ganz.png'), fullPage: true });
   await tap('Speichern');
@@ -131,6 +132,7 @@ function wav(seconds) { // leiser Testton
   await tap('Laut gesagt, umdrehen');
   await page.getByText('TEST-A ê').waitFor();
   assert.match(await text(), /Nochmal\s*gleich\s*Schwer\s*1 Tag\s*Gut\s*1 Tag\s*Leicht\s*3 Tage/);
+  assert.match(await text(), /TEST-A ê\s*Aussprache-Hilfe, keine Aufnahme\s*test-a je/);
   await shot('7-rueckseite');
   await tap('Nochmal');
   await tap('Laut gesagt, umdrehen'); // B
@@ -188,7 +190,7 @@ function wav(seconds) { // leiser Testton
     return { name: dl.suggestedFilename(), mimeType: 'application/octet-stream', buffer: buf };
   };
   const json = await save('Vollständig sichern'), csv = await save('Texte exportieren');
-  assert.match(csv.buffer.toString(), /Beispielsatz A;TEST-A ê;Testquelle, S\. 1;besitz;Testhinweis/);
+  assert.match(csv.buffer.toString(), /Beispielsatz A;TEST-A ê;test-a je;Testquelle, S\. 1;besitz;Testhinweis/);
   const before = await card('Beispielsatz A');
   await tap('Alle Daten löschen'); await tap('Alles löschen');
   await page.getByText('Alles gelöscht').waitFor();
@@ -253,16 +255,28 @@ function wav(seconds) { // leiser Testton
   if (out) await pp.screenshot({ path: path.join(out, '15-paket-geladen.png') });
   await pp.getByRole('link', { name: '8-Minuten-Morgenblock starten' }).click();
   await pp.getByText('Ma be xêr di!').waitFor();
+  await pp.getByText('Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme').waitFor();
+  await pp.getByText('mah be/ve ch-jär di').waitFor();
   if (out) await pp.screenshot({ path: path.join(out, '16-paket-karte.png') });
   await pp.getByRole('button', { name: 'Weiter' }).click();
   await pp.getByRole('button', { name: 'Weiter' }).click();
+  await pp.getByText('Sag den Satz laut').waitFor();
+  assert.ok(!(await pp.locator('main').innerText()).includes('ch-jär'), 'Vorderseite verrät die Aussprache nicht');
   await pp.getByRole('button', { name: 'Laut gesagt, umdrehen' }).click();
+  await pp.getByText('mah be/ve ch-jär di').waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '17-aussprache.png') });
+  await pp.getByText('Zeichen und Anhören').click();
+  await pp.getByText('Rachen-r, kein g').waitFor();
+  assert.ok(await pp.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (out) await pp.screenshot({ path: path.join(out, '18-legende.png'), fullPage: true });
   await pp.getByRole('button', { name: 'Leicht' }).click();
   await pp.getByRole('button', { name: 'Beenden' }).click();
   await pp.getByText('Fertig für jetzt').waitFor();
   const learned = (await deck()).find((x) => x.front === 'Hallo!');
   assert.equal(learned.stage, 2);
   await pp.evaluate(() => { location.hash = '#/karten'; });
+  await pp.getByText('tɨ koh-ti ni-seh-na roh').waitFor();
+  if (out) await pp.screenshot({ path: path.join(out, '19-liste.png') });
   await pp.getByText('Wo wohnst du?').click();
   await pp.getByRole('button', { name: 'Karte löschen' }).click();
   await pp.locator('dialog').getByRole('button', { name: 'Karte löschen' }).click();

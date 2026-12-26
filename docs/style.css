@@ -133,3 +133,8 @@ summary.link { display: list-item; }
 .setting label { margin: 0; font-weight: 400; }
 .session-body { flex: 1; display: flex; flex-direction: column; }
 .full #toast { bottom: auto; top: calc(env(safe-area-inset-top) + 72px); }
+.pron .say { font-size: 20px; line-height: 1.4; }
+.pron summary { font-size: 15px; }
+.legend { display: grid; align-items: baseline; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 10px; font-size: 15px; line-height: 1.4; }
+.legend dt.zz.zz { font-size: 19px; line-height: 1.1; }
+.legend dd { margin: 0; }

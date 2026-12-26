@@ -34,12 +34,15 @@ Dann http://localhost:8080 öffnen. Ein iPhone im selben WLAN kann die App über
 
 Unter „Heute“ auf „Kartenpaket Woche 1 laden“ tippen (später auch unter „Mehr“). Das legt 10 Sätze mit Quelle und Grammatikhinweis an. Karten, die es schon gibt, werden übersprungen; eigene Karten und Lernstand bleiben unverändert. Gelöschte Paketkarten lassen sich unter „Mehr“ wieder laden.
 
+Jede Paketkarte hat eine **Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme**. Schon geladene Paketkarten bekommen sie beim nächsten App-Start, sofern ihr Zazaki-Satz unverändert ist. Die Zeichen erklärt „Mehr“ unter „Aussprache-Zeichen“. Zum echten Hören: Zone Ma oder Zazakî Quiz.
+
 ## Karten
 
 | Feld | Pflicht zum Lernen | Hinweis |
 |---|---|---|
 | Deutscher Satz | ja | Vorderseite |
 | Zazaki-Satz | ja | genau wie in der Quelle, z. B. für Ost-Dêrsim |
+| Aussprache-Hilfe | nein | Lesehilfe unter dem Zazaki-Satz, keine Aufnahme |
 | Quelle | ja | Titel, Autor, Seite oder Webseite |
 | Nutzungsrecht | ja | rechtmäßig im Besitz oder frei lizenziert |
 | Audio | nein | Datei **oder** Link, auf Wunsch nur ein Ausschnitt |
@@ -65,7 +68,7 @@ Unvollständige Karten werden gespeichert, aber nicht abgefragt.
 ## Sichern und übertragen
 
 - **JSON** ist die vollständige Sicherung: Karten, Audiodateien, Verlauf, Einstellungen. Am besten alle ein bis zwei Wochen in „Dateien“ ablegen; die App erinnert nach 14 Tagen.
-- **CSV** enthält nur Texte und Links. Zum Import genügen `deutsch` und `zazaki`; weitere Spalten: `quelle`, `nutzungsrecht` (`besitz` oder `frei`), `grammatik`, `audio_link`, `audio_start`, `audio_ende`, `pausiert`. Mit der Spalte `id` aus dem Export werden bestehende Karten aktualisiert, ihr Lernstand bleibt.
+- **CSV** enthält nur Texte und Links. Zum Import genügen `deutsch` und `zazaki`; weitere Spalten: `aussprache`, `quelle`, `nutzungsrecht` (`besitz` oder `frei`), `grammatik`, `audio_link`, `audio_start`, `audio_ende`, `pausiert`. Mit der Spalte `id` aus dem Export werden bestehende Karten aktualisiert, ihr Lernstand bleibt.
 
 Wer die App vom Home-Bildschirm löscht, löscht auch die Karten darin.
 

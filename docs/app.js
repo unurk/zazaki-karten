@@ -2,7 +2,7 @@ import * as C from './core.js';
 import * as db from './db.js';
 import * as IO from './io.js';
 import * as audio from './audio.js';
-import { PACK, planPack } from './pack.js';
+import { PACK, LEGEND, planPack, addPron, isPackPron } from './pack.js';
 
 // ---------- Zustand ----------
 const S = { cards: new Map(), reviews: [], days: new Map(), settings: { ...C.DEFAULT_SETTINGS }, meta: {} };
@@ -13,6 +13,11 @@ const $main = document.getElementById('main');
 async function load() {
   const [c, r, d, m] = await Promise.all([db.all('cards'), db.all('reviews'), db.all('days'), db.all('meta')]);
   S.cards = new Map(c.map((x) => [x.id, x]));
+  const pron = addPron(c);
+  if (pron.length) {
+    await db.write({ put: { cards: pron } });
+    for (const x of pron) S.cards.set(x.id, x);
+  }
   S.reviews = r;
   S.days = new Map(d.map((x) => [x.day, x]));
   S.meta = Object.fromEntries(m.map((x) => [x.key, x.value]));
@@ -141,6 +146,16 @@ function notices() {
   return out;
 }
 
+// ---------- Aussprache-Hilfe ----------
+const LISTEN = 'Echte Aussprache hörst du zum Beispiel in Zone Ma oder im Zazakî Quiz.';
+const legend = () => [
+  h('dl', { class: 'legend' }, LEGEND.map(([sign, text]) => [h('dt', { class: 'zz' }, sign), h('dd', {}, text)])),
+  h('p', { class: 'muted small' }, 'In den Hilfszeilen steht ɨ für den Laut ı und ʁ für den Laut ğ.'),
+];
+const pronLabel = (c) => (isPackPron(c) ? 'Aussprache-Hilfe nach Keskin-Alphabet, keine Aufnahme' : 'Aussprache-Hilfe, keine Aufnahme');
+const pronBox = (c) => c.pron && h('div', { class: 'pron' }, h('p', { class: 'muted small' }, pronLabel(c)), h('p', { class: 'pre say' }, c.pron),
+  h('details', {}, h('summary', { class: 'link' }, 'Zeichen und Anhören'), legend(), h('p', { class: 'muted small' }, LISTEN)));
+
 // ---------- Kartenpaket ----------
 const PACK_KEY = 'paket-' + PACK.id;
 async function loadPack(button) {
@@ -244,7 +259,7 @@ function viewCards(filter = 'alle') {
   const draw = () => {
     const q = C.fold(query.trim());
     const hits = list.filter(active[2])
-      .filter((c) => !q || C.fold([c.front, c.back, c.source, c.grammar].join(' ')).includes(q))
+      .filter((c) => !q || C.fold([c.front, c.back, c.pron || '', c.source, c.grammar].join(' ')).includes(q))
       .sort((a, b) => a.placeholder - b.placeholder || b.createdAt - a.createdAt);
     box.replaceChildren(hits.length ? h('ul', { class: 'list' }, hits.map((c) => h('li', {}, cardRow(c))))
       : h('p', { class: 'muted' }, q ? 'Keine Karte passt zur Suche.' : 'Hier ist gerade nichts.'));
@@ -270,6 +285,7 @@ function cardRow(c) {
   return h('a', { class: 'item', href: '#/karte/' + c.id },
     h('div', {}, c.front || '(ohne deutschen Satz)'),
     c.back && h('div', { class: 'zz', lang: 'kiu' }, c.back),
+    c.pron && h('div', { class: 'small', 'aria-label': 'Aussprache-Hilfe: ' + c.pron }, c.pron),
     h('div', { class: 'muted small' }, miss.length ? h('span', { class: 'tag warn' }, 'Fehlt: ' + miss.join(', ')) : status,
       c.audioKind ? (c.audioKind === 'file' ? ' · Audiodatei' : ' · Audio-Link') : ''));
 }
@@ -297,6 +313,8 @@ function viewEdit(id) {
       back.setRangeText(ch, back.selectionStart, back.selectionEnd, 'end');
       d.back = back.value; touch(); back.focus();
     } }, ch)));
+
+  const pron = text('pron', { ...zz, class: '', placeholder: 'So, wie du den Satz auf Deutsch lesen würdest' });
 
   // Audio
   const audioBox = h('div', { class: 'stack' });
@@ -360,7 +378,7 @@ function viewEdit(id) {
 
   async function save() {
     const start = C.parseTime(from.value), end = C.parseTime(to.value);
-    const next = { ...old, front: C.clean(d.front), back: C.clean(d.back), source: C.clean(d.source), rights: d.rights, grammar: C.clean(d.grammar), paused: d.paused,
+    const next = { ...old, front: C.clean(d.front), back: C.clean(d.back), pron: C.clean(d.pron), source: C.clean(d.source), rights: d.rights, grammar: C.clean(d.grammar), paused: d.paused,
       audioKind: '', audioId: '', audioName: '', audioUrl: '', audioStart: null, audioEnd: null, placeholder: false, updatedAt: Date.now() };
     if (!next.front) { toast('Der deutsche Satz fehlt noch.'); front.focus(); return; }
     if (d.audioKind === 'file' && d.audioId) Object.assign(next, { audioKind: 'file', audioId: d.audioId, audioName: d.audioName });
@@ -418,6 +436,7 @@ function viewEdit(id) {
     h('form', { class: 'stack section', onsubmit: (e) => e.preventDefault() },
       field('front', 'Deutscher Satz', front),
       field('back', 'Zazaki-Satz', back, keys),
+      field('pron', 'Aussprache-Hilfe (optional)', pron, h('p', { class: 'muted small hint' }, `${isPackPron(old) ? 'Nach Keskin-Alphabet, keine Aufnahme' : 'Eine Lesehilfe, keine Aufnahme'}. ${LISTEN}`)),
       h('div', { class: 'field' }, h('span', { class: 'label' }, 'Audio (optional)'),
         h('div', { class: 'stack' }, seg([['', 'Keins'], ['file', 'Datei'], ['link', 'Link']], d.audioKind, (v) => { d.audioKind = v; touch(); audio.pause(); if (v === 'file') loadClip(); drawAudio(); }, 'Audio'), audioBox)),
       field('source', 'Quelle', source,
@@ -517,7 +536,7 @@ const autoplay = (c, p) => { if (p && S.settings.autoplay && c.audioKind === 'fi
 function showIntro(c) {
   const clip = clipOf(c), p = clip && player(() => clip);
   audio.prepare(clip).catch(fail);
-  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), p, extras(c)),
+  show(h('div', { class: 'face' }, h('p', {}, h('span', { class: 'tag' }, 'Neuer Satz')), de(c, 'minor'), zazaki(c), pronBox(c), p, extras(c)),
     h('div', { class: 'stack' },
       h('p', { class: 'muted small' }, clip ? 'Hör zu und sprich den Satz dreimal laut nach. Gleich wirst du abgefragt.' : 'Lies den Satz dreimal laut. Gleich wirst du abgefragt.'),
       btn('Weiter', async () => {
@@ -540,7 +559,7 @@ function showBack(c, clip) {
   const p = clip && player(() => clip);
   const rate = (rating, label) => h('button', { type: 'button', onclick: (e) => { e.currentTarget.parentElement.inert = true; answer(c, rating).catch(fail); } },
     label, h('small', {}, C.intervalLabel(C.nextStage(c.stage, rating))));
-  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), p, extras(c)),
+  show(h('div', { class: 'face' }, de(c, 'minor'), h('hr'), zazaki(c), pronBox(c), p, extras(c)),
     h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Wie gut kam der Satz? Darunter steht, wann er wiederkommt.'),
       h('div', { class: 'rates' }, rate('again', 'Nochmal'), rate('hard', 'Schwer'), rate('good', 'Gut'), rate('easy', 'Leicht'))));
   autoplay(c, p);
@@ -583,7 +602,7 @@ function showListen(pool) {
   s.info.textContent = 'Nachsprechen';
   s.undoBtn.hidden = !s.undo;
   const ready = audio.prepare(clip).catch(fail);
-  show(h('div', { class: 'face' }, zazaki(c), de(c, 'minor'), p, c.audioKind === 'link' && openLink(c.audioUrl, 'Audio-Link im Browser öffnen')),
+  show(h('div', { class: 'face' }, zazaki(c), pronBox(c), de(c, 'minor'), p, c.audioKind === 'link' && openLink(c.audioUrl, 'Audio-Link im Browser öffnen')),
     h('div', { class: 'stack' }, h('p', { class: 'muted small' }, 'Alle Karten sind durch. Bis der Block endet, hörst du bekannte Sätze und sprichst sie laut nach. Das ändert keine Termine.'),
       btn('Nächster Satz', async () => {
         s.listen.i++; s.listened++; s.undo = null;
@@ -632,6 +651,8 @@ function viewMore() {
       toggle('autoplay', 'Audiodateien von selbst abspielen', 'Links startest du immer selbst'),
       toggle('showStreak', 'Serie anzeigen'))),
     h('section', { class: 'section stack' }, h('h2', {}, PACK.title), packBox()),
+    h('section', { class: 'section stack' }, h('h2', {}, 'Aussprache-Zeichen'),
+      h('p', { class: 'muted' }, `Annäherungen mit deutschen Vergleichen, abgeleitet aus dem Alphabet in Keskin 2012. Keine Aufnahme. ${LISTEN}`), h('div', { class: 'panel' }, legend())),
     h('section', { class: 'section stack' }, h('h2', {}, 'Eingabehilfe'),
       h('div', {}, h('label', { for: 's-chars' }, 'Sonderzeichen unter dem Zazaki-Feld'),
         h('input', { type: 'text', id: 's-chars', class: 'zz', value: S.settings.specialChars, autocapitalize: 'off', autocorrect: 'off', onchange: (e) => save('specialChars', e.target.value.normalize('NFC').slice(0, 80)) }),

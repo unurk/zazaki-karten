@@ -6,13 +6,13 @@ const RATINGS = ['again', 'hard', 'good', 'easy'];
 const ID = /^[\w-]{1,64}$/;
 
 // ---------- CSV ----------
-export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'quelle', 'nutzungsrecht', 'grammatik',
+export const CSV_COLUMNS = ['id', 'deutsch', 'zazaki', 'aussprache', 'quelle', 'nutzungsrecht', 'grammatik',
   'audio_link', 'audio_start', 'audio_ende', 'pausiert', 'audio_datei', 'stufe', 'faellig'];
 
 export function toCsv(cards) {
   const q = (v) => (/[;"\n\r]|^\s|\s$/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
   const rows = cards.filter((c) => !c.placeholder).map((c) => [
-    c.id, c.front, c.back, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar,
+    c.id, c.front, c.back, c.pron, c.source, { owned: 'besitz', free: 'frei' }[c.rights] || '', c.grammar,
     c.audioUrl, formatTime(c.audioStart), formatTime(c.audioEnd), c.paused ? 'ja' : '',
     c.audioName, String(c.stage), c.due]);
   // BOM + Semikolon: öffnet sich in Numbers und deutschem Excel korrekt.
@@ -66,6 +66,7 @@ export function planCsv(text, cards) {
     const line = i + 2;
     const f = { front: get('deutsch'), back: get('zazaki') };
     if (!f.front) { plan.skipped.push(`Zeile ${line}: deutscher Satz fehlt`); return; }
+    if (get('aussprache') !== undefined) f.pron = get('aussprache');
     if (get('quelle') !== undefined) f.source = get('quelle');
     if (get('nutzungsrecht') !== undefined) f.rights = rightsFrom(get('nutzungsrecht'));
     if (get('grammatik') !== undefined) f.grammar = get('grammatik');
@@ -87,7 +88,7 @@ export function planCsv(text, cards) {
     const id = get('id');
     const old = id && byId.get(id);
     if (old) {
-      if (Object.keys(f).every((k) => old[k] === f[k])) plan.same++;
+      if (Object.keys(f).every((k) => old[k] === f[k] || (k === 'pron' && !old.pron && !f.pron))) plan.same++;
       else plan.update.push({ ...old, ...f, placeholder: false, updatedAt: base });
       return;
     }
@@ -138,6 +139,7 @@ function sanitizeCard(raw, audioIds) {
   const started = isDay(raw.introducedOn) && isDay(raw.due);
   const c = newCard({
     id: raw.id, front: str(raw.front), back: str(raw.back), source: str(raw.source), grammar: str(raw.grammar),
+    ...(typeof raw.pron === 'string' ? { pron: str(raw.pron) } : {}), // fehlt in alten Sicherungen
     rights: ['owned', 'free'].includes(raw.rights) ? raw.rights : '',
     audioKind: kind, audioId: kind === 'file' ? raw.audioId : '', audioName: kind === 'file' ? str(raw.audioName) : '',
     audioUrl: kind === 'link' ? url : '',
